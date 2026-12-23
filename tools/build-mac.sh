@@ -8,6 +8,8 @@ out=$(realpath -m "$1")
 cd "$(dirname "$0")/.."
 w=$(mktemp -d); trap 'rm -rf "$w"' EXIT
 rm -rf "$out"; mkdir -p "$out"
+# The one package birror uses, Blood's own `objc`, as package.lock pins it. Needs the network once.
+blood pkg fetch >/dev/null
 # Blood writes one file per group of functions. Joined into one and optimised for size, birror is half as large.
 # Every check names its place in the source, should it fail. The app shares one name between all of them,
 # as `blood build --strip-blame` would, which can't write IR. The test keeps the places.
