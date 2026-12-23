@@ -1,0 +1,88 @@
+/// The menu behind a right click on the icon or the picture, and what its entries do.
+namespace birror
+
+pub const ICON: i64 = 0
+pub const ALLOW: i64 = 1
+const CAMERA: i64 = 2
+const MIRRORED: i64 = 3
+const ON_TOP: i64 = 4
+const PUT_BACK: i64 = 5
+const SHORTCUT: i64 = 6
+const LOGIN: i64 = 7
+const QUIT: i64 = 8
+
+priv fn entry(menu: Obj, title: Obj, tag: i64, on: bool) -> Obj needs { Mac } {
+    let item = Mac.autorelease(Mac.init_menu_item(Mac.alloc(Mac.menu_item_class()), title, Mac.sel(c"act:"), text(c"")))
+    Mac.set_target(item, me())
+    Mac.set_tag(item, tag)
+    Mac.set_state(item, if on { 1 } else { 0 })
+    Mac.add_item(menu, item)
+    item
+}
+
+pub fn build_menu() -> Obj needs { Mac, std.Unsafe } {
+    let menu = Mac.autorelease(Mac.new(Mac.menu_class()))
+    let all = cameras()
+    if Mac.count(all) > 1 {
+        for i in 0..Mac.count(all) {
+            let camera = Mac.at(all, i)
+            let item = entry(menu, Mac.device_name(camera), CAMERA, is(DEVICE) && Mac.same(camera, thing(DEVICE)))
+            Mac.set_meaning(item, Mac.unique_id(camera))
+        }
+        Mac.add_item(menu, Mac.separator(Mac.menu_item_class()))
+    }
+    let _ = entry(menu, text(c"Mirrored"), MIRRORED, !setting(c"unmirrored"))
+    let _ = entry(menu, text(c"Keep on Top"), ON_TOP, !setting(c"behind"))
+    if is(FREE) { let _ = entry(menu, text(c"Back to Menu Bar"), PUT_BACK, false) }
+    Mac.add_item(menu, Mac.separator(Mac.menu_item_class()))
+    let keys = Mac.get_text(Mac.defaults(Mac.defaults_class()), text(c"shortcut"))
+    let _ = entry(menu, if keys is .Some(k) { Mac.join(text(c"Shortcut  "), k) } else { text(c"Set Shortcut…") }, SHORTCUT, false)
+    let _ = entry(menu, text(c"Open at Login"), LOGIN, Mac.login_status(Mac.login_service(Mac.service_class())) == 1)
+    Mac.add_item(menu, Mac.separator(Mac.menu_item_class()))
+    let _ = entry(menu, text(c"Quit birror"), QUIT, false)
+    menu
+}
+
+priv fn click_icon() needs { Mac, std.Unsafe, objc.BlockRuntime } {
+    // A right click, or one with Control.
+    let second = if Mac.current_event(Mac.app(Mac.app_class())) is .Some(event) {
+        Mac.kind(event) == 3 || (Mac.kind(event) == 1 && (Mac.flags(event) & 262144) != 0)
+    } else { false }
+    if second {
+        let button = Mac.button(thing(ITEM))
+        let _ = Mac.pop_up(build_menu(), .None, Point { x: 0.0, y: Mac.frame(button).h + 5.0 }, button)
+    } else if !just_left() { toggle() }
+}
+
+priv fn choose_camera(id: Obj) needs { Mac, std.Unsafe } {
+    Mac.set_text(Mac.defaults(Mac.defaults_class()), id, text(c"camera"))
+    keep(RECHOOSE, 1)
+    if is(ALLOWED) { update_camera() }
+}
+
+priv fn toggle_login() needs { Mac } {
+    let login = Mac.login_service(Mac.service_class())
+    let done = if Mac.login_status(login) == 1 { Mac.login_off(login, 0) } else { Mac.login_on(login, 0) }
+    if !done { Mac.beep() }
+}
+
+@c_fn("birror_act")
+pub fn on_act(_me: Obj, _cmd: Obj, sender: Obj) {
+    provide { std.Unsafe, Mac, objc.BlockSys, objc.DarwinBlockRuntime } {
+        match Mac.tag(sender) {
+            ICON => click_icon()
+            ALLOW => { let _ = Mac.open_url(Mac.workspace(Mac.workspace_class()), Mac.url(Mac.url_class(), text(c"x-apple.systempreferences:com.apple.preference.security?Privacy_Camera"))) }
+            CAMERA => { if Mac.meaning(sender) is .Some(id) { choose_camera(id) } }
+            MIRRORED => {
+                set_setting(c"unmirrored", !setting(c"unmirrored"))
+                if is(ALLOWED) { update_camera() }
+            }
+            ON_TOP => toggle_on_top()
+            PUT_BACK => put_back()
+            SHORTCUT => open_recorder(Mac.class_of(thing(PANEL)))
+            LOGIN => toggle_login()
+            QUIT => Mac.terminate(Mac.app(Mac.app_class()), .None)
+            _ => {}
+        }
+    }
+}
