@@ -5,7 +5,7 @@
 
 A mirror in the Mac's menu bar, written in [Blood](https://blood-lang.org). Click the icon and you see yourself. Click again, press Escape or click elsewhere, and the picture is gone and the camera is off.
 
-Early work: in its first real use the picture came, but a later click did nothing. [STATUS.md](STATUS.md) says what works.
+Early work. [STATUS.md](STATUS.md) says what has been seen working and what hasn't.
 
 - Drag the picture off the menu bar to keep it on top while you work. Drag it back, and it hangs from the icon again.
 - Right-click the icon or the picture to choose a camera, an iPhone included, to turn mirroring off, to set a shortcut, or to open birror at login.
@@ -20,7 +20,7 @@ Early work: in its first real use the picture came, but a later click did nothin
 | Memory while waiting, after a real picture | 40 MB | 43 MB |
 | Processor time in 10 seconds of waiting | none | none |
 
-Nearly all of the 40 MB is macOS's own camera code, which stays loaded after the first picture. Since then birror gets everything ready soon after it starts, once it may use the camera, so that a click only has to start it. What that takes while waiting isn't measured yet. The tests fail above 150 KB, and above 12 MB without the camera permission.
+Nearly all of the 40 MB is macOS's own camera code, which stays loaded after the first picture. Once it may use the camera, birror gets everything ready soon after it starts, so that a click only has to start it. That takes 14.5 MB until the first picture. The tests fail above 150 KB, and above 12 MB without the camera permission.
 
 One run each on an Apple M2 with macOS 27.3. The size is what `du` counts, the memory what macOS's `footprint` counts, and `ps` would show processor time from a hundredth of a second. Version 1.6 is from 2022; the App Store lists the current one, 4.0.6, with 25.8 MB. The first picture ever took birror 1.5 seconds after the permission was given, 0.9 of them until the camera itself delivered. Hand Mirror isn't measured there yet.
 

@@ -26,9 +26,19 @@ The icon is the split drop from `logo/mark.svg`, drawn from its path into 36×36
 
 The camera runs at 1280×720, or at its full size when the picture is wider than 1280 pixels.
 
-An earlier version let go of window and session a minute after closing. That gave no memory back, because what macOS loaded for the camera stays, and after it a click did nothing. Speed goes before memory here.
+An earlier version let go of window and session a minute after closing. That gave no memory back, because what macOS loaded for the camera stays. Speed goes before memory here.
 
-A click that does nothing leaves its reason in macOS's log.
+## The icon
+
+The tag of a status button changes after its first action: AppKit sets it to -1. birror once told the icon from the menu's entries by their tags, so only the first click ever worked. Now the icon has an action of its own.
+
+## The log
+
+Each step writes one line to macOS's log, after `birror: `: `click`, `window shown`, `camera starts`, `camera runs`, `first picture`, `click elsewhere`, `camera off`, and a click that does nothing says why. The time between them is what a click costs. This shows the last hour:
+
+```sh
+log show --last 1h --predicate 'eventMessage BEGINSWITH "birror: "'
+```
 
 ## Camera queue
 
@@ -38,7 +48,7 @@ The camera runs only while the panel is visible. When macOS reports it covered, 
 
 ## Hanging and pulled off
 
-Up to 24 points from its place under the icon, the picture hangs there and closes with a click elsewhere. Farther away it stays until it is closed, on top of other windows unless that is switched off.
+Only a hand can pull the picture off, not macOS moving windows by itself. Up to 24 points from its place under the icon, the picture hangs there and closes with a click elsewhere. Farther away it stays until it is closed, on top of other windows unless that is switched off.
 
 ## Permission
 
@@ -52,6 +62,7 @@ Only the camera, asked for at the first click. macOS ties it to the signature, a
 |---|---|---|---|
 | Size on disk | 150 KB | 140 KB, 28 of them the app's icon | 5.6 MB |
 | Memory while waiting, without the permission | 12 MB | 11.5 MB | |
+| Memory while waiting, camera loaded, before the first picture | none yet | 14.5 MB | |
 | Memory while waiting, after a real picture | none yet | 40 MB | 43 MB |
 | Processor while waiting | none | none | none |
 | Processor while showing | | | |
@@ -64,4 +75,4 @@ Without the camera, the session takes 8.0 ms, asking macOS about the permission 
 
 - `tools/build-mac.sh` fails above 150 KB, if a declared call is in neither program, or if a selector isn't reached by its own name. That last one is a mistake of Blood 0.0.19 that sends messages under the wrong name.
 - `tools/link.sh` fails above 150 KB on the Mac, or if a message doesn't fit the real class that gets it.
-- `birror-test.app` fails above 12 MB without the permission, if a click on the icon or elsewhere doesn't do what it should, if the camera runs when it shouldn't, if ten openings add up, or if waiting takes processor time.
+- `birror-test.app` reads the settings of whoever uses the Mac and never writes them. It fails above 12 MB without the permission, if a click on the icon or elsewhere doesn't do what it should, if the camera runs when it shouldn't, if ten openings add up, or if waiting takes processor time.

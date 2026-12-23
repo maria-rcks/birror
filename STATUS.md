@@ -2,8 +2,6 @@
 
 Version 0.1.0. Everything in [FEATURES.md](FEATURES.md) is written. Much of it hasn't been seen working yet.
 
-**Open:** after the first real use, clicks on the icon did nothing once birror had let go of its window. birror's own code does the right thing when replayed step by step, so the cause lies between it and macOS and isn't found yet. birror no longer lets go of anything, and `test.sh` now clicks the real icon. Whether that ends it has to be seen on a Mac.
-
 ## Tried
 
 On an Apple M2 with macOS 27.3, by `link.sh` and `test.sh`:
@@ -11,13 +9,16 @@ On an Apple M2 with macOS 27.3, by `link.sh` and `test.sh`:
 - It links, signs and starts, and its messages fit the real classes.
 - Its icon is in the menu bar, and without the permission it waits with 11.5 MB and no processor time.
 - A shortcut can be registered, and a simulated press arrives.
+- Clicks on the icon open and close it again and again, by `performClick:` and as mouse events, with an invisible window.
+- With the camera loaded it waits with 14.5 MB, the camera off and no processor time.
 - **In real use, once:** the permission question, the picture, closing it, and the camera going off with it. All with a version before the current one.
 
 On Linux, every build checks the size and that each declared call is in the program.
 
 ## Not tried yet
 
-- **The current version on a Mac:** getting ready at the start, clicks, the fade, and that the light stays off meanwhile.
+- **The picture in the current version:** that it fades in, and that the camera goes off with it.
+- **A click elsewhere** in another app. The test only calls what follows it.
 - **How soon the picture comes** from the second click on, and what showing it costs.
 - **The window:** pulling it off, resizing it, and finding it again in the same place.
 - **A second display,** also one that isn't Retina, where the icon's slit is a little soft.
