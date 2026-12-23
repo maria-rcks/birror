@@ -6,7 +6,7 @@ namespace birror
 priv fn explain() needs { std.sys.Stdio, Mac, std.Unsafe } {
     let button = Mac.button(thing(ITEM))
     let target = if Mac.target(button) is .Some(t) { if Mac.same(t, me()) { "birror" } else { "somebody else" } } else { "nobody" }
-    std.sys.Stdio.eprintln("      button: target $target, tag ${Mac.tag(button)}; birror: held ${Mac.holders(me())} times, open ${word(OPEN)}, asking ${word(ASKING)}, last left ${word(LEFT_AT)}, now ${std.perf.now_ns()}")
+    std.sys.Stdio.eprintln("      button: target $target, tag ${Mac.tag(button)}; birror: held ${Mac.holders(me())} times, open ${word(OPEN)}, asking ${word(ASKING)}, pulled off ${word(FREE)}, last left ${word(LEFT_AT)}, now ${std.perf.now_ns()}")
     if Mac.current_event(Mac.app(Mac.app_class())) is .Some(e) { std.sys.Stdio.eprintln("      current event: kind ${Mac.kind(e)}") }
 }
 
@@ -40,8 +40,12 @@ priv fn press_mouse() needs { Mac, std.Unsafe } {
 pub fn click_proof() -> u64 needs { std.sys.Stdio, Mac, std.Unsafe } {
     keep(TESTING, 1)
     keep(ALLOWED, 1)
-    let pool = Mac.pool_push()
+    // Whoever uses this Mac may have pulled their mirror off. Here it starts under the icon.
+    let was_free = word(FREE)
+    keep(FREE, 0)
+    pump(0.1, false)
     let held = Mac.holders(me())
+    let pool = Mac.pool_push()
     // The first opening comes from the permission's answer, as for everybody.
     if !is(SESSION) { build_camera() }
     keep(ASKING, 1)
@@ -53,6 +57,7 @@ pub fn click_proof() -> u64 needs { std.sys.Stdio, Mac, std.Unsafe } {
     for round in 1u64..=3 {
         press()
         failed += expect(true, "round $round, click")
+        failed += say(is(WATCH), "macOS reports clicks in other apps")
         Mac.pretend_leave(me(), me())
         failed += expect(false, "click elsewhere")
         Mac.click(Mac.button(thing(ITEM)), .None)
@@ -62,33 +67,37 @@ pub fn click_proof() -> u64 needs { std.sys.Stdio, Mac, std.Unsafe } {
         failed += expect(true, "click after that")
         press()
         failed += expect(false, "click")
-        // What happens a minute after closing, in versions that let go of the window.
-        if Mac.responds(me(), Mac.sel(c"drop:")) {
-            Mac.after(me(), Mac.sel(c"drop:"), me(), 0.0)
-            pump(0.3, false)
-            failed += say(!is(PANEL), "window let go")
-        }
+        failed += say(!is(WATCH), "no reports while closed")
+        keep(FREE, 1)
         press()
-        failed += expect(true, "click much later")
+        failed += expect(true, "pulled off, click")
+        failed += say(!is(WATCH), "no reports while pulled off")
+        Mac.pretend_leave(me(), me())
+        failed += expect(true, "pulled off, click elsewhere")
         press()
-        failed += expect(false, "click")
+        failed += expect(false, "pulled off, click")
+        keep(FREE, 0)
         press_mouse()
         failed += expect(true, "mouse")
         press_mouse()
         failed += expect(false, "mouse")
         pump(0.3, false)
     }
-    failed += say(Mac.holders(me()) == held, "held as often as before: $held and ${Mac.holders(me())}")
+    // Closed, so nothing is planned for later that would hold it.
     Mac.pool_pop(pool)
+    pump(0.1, false)
+    failed += say(Mac.holders(me()) == held, "held as often as before: $held and ${Mac.holders(me())}")
+    keep(FREE, was_free)
     keep(TESTING, 0)
     failed
 }
 
-/// Only the clicks, about 7 seconds. Also built into older versions, to see which of them fail.
+/// Only the clicks, about 7 seconds.
 pub fn prove_clicks() -> u8 needs { std.sys.Stdio, Mac, std.Unsafe } {
     let app = Mac.app(Mac.app_class())
     let pool = Mac.pool_push()
     build_delegate()
+    keep(GUEST, 1)
     let _ = Mac.set_policy(app, 1)
     Mac.finish_launching(app)
     build_icon(true)

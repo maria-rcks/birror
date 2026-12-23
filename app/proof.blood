@@ -205,6 +205,7 @@ pub fn prove_formats() -> u8 needs { std.sys.Stdio, Mac, std.Unsafe } {
     let into = Mac.calloc(1, 512)
     let app = Mac.app(Mac.app_class())
     build_delegate()
+    keep(GUEST, 1)
     let _ = Mac.set_policy(app, 1)
     Mac.finish_launching(app)
     build_icon(true)
@@ -249,6 +250,7 @@ pub fn prove_formats() -> u8 needs { std.sys.Stdio, Mac, std.Unsafe } {
 pub fn prove_permission() -> u8 needs { std.sys.Stdio, Mac, std.Unsafe } {
     let _ = Mac.app(Mac.app_class())
     build_delegate()
+    keep(GUEST, 1)
     load_framework()
     let failed = say(check_permission() == 3, "camera permission")
     std.sys.Stdio.eprintln("RESULT: ${if failed == 0 { "all good" } else { "open birror.app once, click its icon and allow the camera" }}")
@@ -265,6 +267,7 @@ pub fn prove(show: bool, picture: bool, stay: u64) -> u8 needs { std.sys.Stdio, 
     let pool = Mac.pool_push()
     step("the application object", into)
     build_delegate()
+    keep(GUEST, 1)
     let _ = Mac.set_policy(app, 1)
     Mac.finish_launching(app)
     step("launching", into)
