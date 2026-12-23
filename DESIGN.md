@@ -61,8 +61,8 @@ Only the camera, asked for at the first click. macOS ties it to the signature, a
 | | Limit | birror | Hand Mirror 1.6 |
 |---|---|---|---|
 | Size on disk | 150 KB | 140 KB, 28 of them the app's icon | 5.6 MB |
-| Memory while waiting, without the permission | 12 MB | 11.5 MB | |
-| Memory while waiting, camera loaded, before the first picture | none yet | 14.5 MB | |
+| Memory while waiting, without the permission | 12 MB | 11.6 MB | |
+| Memory while waiting, camera loaded, before the first picture | none yet | 14.8 MB | |
 | Memory while waiting, after a real picture | none yet | 40 MB | 43 MB |
 | Processor while waiting | none | none | none |
 | Processor while showing | | | |
