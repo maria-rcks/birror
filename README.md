@@ -11,18 +11,16 @@ Early work. [STATUS.md](STATUS.md) says what has been seen working and what hasn
 - Right-click the icon or the picture to choose a camera, an iPhone included, to turn mirroring off, to set a shortcut, or to open birror at login.
 - It asks for one permission, the camera. No accounts, no network, no recording, no saved pictures.
 
-## Numbers
+## How much smaller
 
-| | birror | Hand Mirror 1.6 |
-|---|---|---|
-| Size on disk | 140 KB | 5.6 MB |
-| Memory while waiting, never opened | 11 MB | not measured |
-| Memory while waiting, after a real picture | 40 MB | 43 MB |
-| Processor time in 10 seconds of waiting | none | none |
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/numbers-dark.svg">
+  <img src="docs/numbers-light.svg" alt="Size on disk: birror 140 KB, Hand Mirror 1.6 5.6 MB, Hand Mirror 4 26 MB. Memory after a picture: birror 40 MB, Hand Mirror 1.6 43 MB." width="760">
+</picture>
 
-Nearly all of the 40 MB is macOS's own camera code, which stays loaded after the first picture. Once it may use the camera, birror gets everything ready soon after it starts, so that a click only has to start it. That takes 14.8 MB until the first picture. The tests fail above 150 KB, and above 12 MB without the camera permission.
+Until its first picture birror needs 11 to 15 MB; after that, macOS keeps its own camera code in memory. The window is there 8 to 21 ms after a click. The camera follows after 0.16 s, or 1.3 s if it has rested for some minutes.
 
-One run each on an Apple M2 with macOS 27.3. The size is what `du` counts, the memory what macOS's `footprint` counts, and `ps` would show processor time from a hundredth of a second. Version 1.6 is from 2022; the App Store lists the current one, 4.0.6, with 25.8 MB. The window is there 8 to 21 ms after a click. The camera runs 0.16 s after it if it was in use two seconds before, and 1.2 to 1.3 s after it if it has rested for minutes. That time passes inside macOS. These are three openings; Hand Mirror isn't measured there yet.
+Measured on an Apple M2 with macOS 27.3. [STATUS.md](STATUS.md) has the details.
 
 ## Build
 
