@@ -10,7 +10,7 @@ const SHORTCUT: i64 = 6
 const LOGIN: i64 = 7
 const QUIT: i64 = 8
 
-priv fn entry(menu: Obj, title: Obj, tag: i64, on: bool) -> Obj needs { Mac } {
+priv fn entry(menu: Obj, title: Obj, tag: i64, on: bool) -> Obj needs { Mac, std.Unsafe } {
     let item = Mac.autorelease(Mac.init_menu_item(Mac.alloc(Mac.menu_item_class()), title, Mac.sel(c"act:"), text(c"")))
     Mac.set_target(item, me())
     Mac.set_tag(item, tag)
@@ -54,17 +54,19 @@ priv fn click_icon() needs { Mac, std.Unsafe, objc.BlockRuntime } {
     }
     if just_left() {
         keep(IGNORED, 1)
-        Mac.log(5, c"click ignored: it closed the mirror already")
+        Mac.log(5, c"birror: click ignored: it closed the mirror already")
         return
     }
     toggle()
 }
 
-/// The icon's own action. A click that does nothing leaves its reason in macOS's log.
+/// The icon's own action. Not `act:`, because AppKit changes the tag of a status button to -1 after its
+/// first action. A click that does nothing leaves its reason in macOS's log.
 @c_fn("birror_click")
 pub fn on_click(_me: Obj, _cmd: Obj, _sender: Obj) {
     provide { std.Unsafe, Mac, objc.BlockSys, objc.DarwinBlockRuntime } {
         keep(IGNORED, 0)
+        Mac.log(5, c"birror: click")
         click_icon()
     }
 }

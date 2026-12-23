@@ -25,7 +25,6 @@ pub shareable extern service Mac {
     fn new_class(parent: Obj, name: std.ffi.CStr, extra: u64) -> Obj = "objc_allocateClassPair"
     fn add_method(cls: Obj, name: Obj, code: u64, types: std.ffi.CStr) -> bool = "class_addMethod"
     fn finish_class(cls: Obj) = "objc_registerClassPair"
-    fn make(cls: Obj, extra: u64) -> Obj = "class_createInstance"
     fn room(o: Obj) -> u64 = "object_getIndexedIvars"
     fn class(name: std.ffi.CStr) -> Obj = "objc_getClass"
     fn load(path: std.ffi.CStr, how: i32) -> Obj = "dlopen"
@@ -121,7 +120,6 @@ pub shareable extern service Mac {
     @objc("sharedApplication") fn app(cls: Obj) -> Obj // +NSApplication
     @objc("setActivationPolicy:") fn set_policy(app: Obj, policy: i64) -> bool // -NSApplication
     @objc("setDelegate:") fn set_delegate(o: Obj, d: Obj) // -NSApplication -NSWindow
-    @objc("delegate") fn delegate(o: Obj) -> Obj // -NSApplication
     @objc("run") fn run(app: Obj) // -NSApplication
     @objc("terminate:") fn terminate(app: Obj, sender: Option<Obj>) // -NSApplication
     @objc("finishLaunching") fn finish_launching(app: Obj) // -NSApplication
@@ -153,6 +151,7 @@ pub shareable extern service Mac {
     @objc("charactersIgnoringModifiers") fn characters(e: Obj) -> Option<Obj> // -NSEvent
     @objc_block("repeatable") fn event_block(f: Obj -> ()) -> objc.ObjcBlock<fn(Obj) -> ()>
     @objc("addGlobalMonitorForEventsMatchingMask:handler:") fn watch(cls: Obj, mask: u64, f: objc.ObjcBlock<fn(Obj) -> ()>) -> Option<Obj> // +NSEvent
+    @objc("pressedMouseButtons") fn held_buttons(cls: Obj) -> u64 // +NSEvent
     @objc("removeMonitor:") fn unwatch(cls: Obj, monitor: Obj) // +NSEvent
 
     // windows and views
@@ -197,7 +196,8 @@ pub shareable extern service Mac {
     @objc("contentView") fn content(w: Obj) -> Obj // -NSPanel
     @objc("addSubview:") fn add_view(v: Obj, child: Obj) // -NSView
     @objc("removeFromSuperview") fn remove_view(v: Obj) // -NSView
-    @objc("setAutoresizingMask:") fn set_stretch(v: Obj, mask: u64) // -NSView -CALayer
+    @objc("setAutoresizingMask:") fn set_stretch(v: Obj, mask: u64) // -NSView
+    @objc("setAutoresizingMask:") fn set_layer_stretch(l: Obj, mask: u32) // -CALayer
     @objc("setLayer:") fn set_layer(v: Obj, layer: Obj) // -NSView
     @objc_class("CATransaction") fn transaction_class() -> Obj
     @objc("begin") fn begin_change(cls: Obj) // +CATransaction

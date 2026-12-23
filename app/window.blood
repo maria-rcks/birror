@@ -192,6 +192,7 @@ pub fn open_mirror() needs { Mac, std.Unsafe, objc.BlockRuntime } {
         Mac.ignore_mouse(panel, true)
     } else { Mac.show(panel, .None) }
     Mac.show_anyway(panel)
+    Mac.log(5, c"birror: window shown")
     Mac.set_tint(Mac.button(thing(ITEM)), .Some(Mac.rgba(Mac.color_class(), 229.0 / 255.0, 23.0 / 255.0, 50.0 / 255.0, 1.0)))
     Mac.after(me(), Mac.sel(c"picture:"), me(), 2.5)
 }
@@ -204,7 +205,7 @@ pub fn close_mirror() needs { Mac, std.Unsafe } {
     want_camera(false)
     stop_watching()
     Mac.set_tint(Mac.button(thing(ITEM)), .None)
-    Mac.save_frame(panel, text(c"mirror"))
+    if !is(GUEST) { Mac.save_frame(panel, text(c"mirror")) }
     set_setting(c"free", is(FREE))
     Mac.cancel_after(Mac.object_class(), me())
 }
@@ -212,6 +213,7 @@ pub fn close_mirror() needs { Mac, std.Unsafe } {
 /// A click elsewhere. The same click may also be on the icon, which must not open the mirror again.
 priv fn leave() needs { Mac, std.Unsafe } {
     if is(FREE) || !is(OPEN) { return }
+    Mac.log(5, c"birror: click elsewhere")
     close_mirror()
     keep(LEFT_AT, std.perf.now_ns())
 }
@@ -273,6 +275,8 @@ pub fn on_trouble(_me: Obj, _cmd: Obj, _arg: Obj) {
 pub fn on_moved(_me: Obj, _cmd: Obj, _note: Obj) {
     provide { std.Unsafe, Mac, objc.BlockSys, objc.DarwinBlockRuntime } {
         if is(PLACING) || !is(OPEN) || Mac.resizing(thing(PANEL)) { return }
+        // Only a hand pulls it off. macOS moves windows too, when displays change for example.
+        if Mac.held_buttons(Mac.event_class()) == 0 { return }
         let free = flag(pulled(Mac.frame(thing(PANEL)), home()))
         if free == word(FREE) { return }
         keep(FREE, free)

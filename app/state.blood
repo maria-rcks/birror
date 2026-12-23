@@ -1,6 +1,6 @@
-/// What birror knows while it runs. It lives in the extra room of the app's delegate, so every handler
-/// that macOS calls finds it without a global. One word each, so that a handler running inside another
-/// one never writes back something old.
+/// What birror knows while it runs. It lives in the extra room of the delegate's class, so every handler
+/// that macOS calls finds it without a global, and without asking AppKit. One word each, so that a handler
+/// running inside another one never writes back something old.
 namespace birror
 
 pub const ITEM: u64 = 0
@@ -57,20 +57,29 @@ pub const RUNS: u64 = 30
 pub const START_AT: u64 = 31
 pub const RUNS_AT: u64 = 32
 pub const PICTURE_AT: u64 = 33
-pub const WORDS: u64 = 34
+/// The delegate itself.
+pub const ME: u64 = 34
+/// A test runs on somebody's Mac: their settings are read and never written.
+pub const GUEST: u64 = 35
+pub const WORDS: u64 = 36
 
 /// `TROUBLE`: nothing, no camera, no permission.
 pub const NO_CAMERA: u64 = 1
 pub const NOT_ALLOWED: u64 = 2
 
-/// The app's delegate, which receives everything.
-pub fn me() -> Obj needs { Mac } { Mac.delegate(Mac.app(Mac.app_class())) }
+priv fn room() -> u64 needs { Mac } { Mac.room(Mac.class(c"BirrorDelegate")) }
 
-pub fn word(i: u64) -> u64 needs { Mac, std.Unsafe } { std.ffi.Ptr.from_raw<u64>(Mac.room(me())).read_at(i) }
-pub fn keep(i: u64, value: u64) needs { Mac, std.Unsafe } { std.ffi.MutPtr.from_raw<u64>(Mac.room(me()) + i * 8).write(value) }
+pub fn word(i: u64) -> u64 needs { Mac, std.Unsafe } { std.ffi.Ptr.from_raw<u64>(room()).read_at(i) }
+pub fn keep(i: u64, value: u64) needs { Mac, std.Unsafe } { std.ffi.MutPtr.from_raw<u64>(room() + i * 8).write(value) }
+
+/// The app's delegate, which receives everything.
+pub fn me() -> Obj needs { Mac, std.Unsafe } { thing(ME) }
+
 pub fn thing(i: u64) -> Obj needs { Mac, std.Unsafe } { Obj { raw: word(i) } }
 pub fn is(i: u64) -> bool needs { Mac, std.Unsafe } { word(i) != 0 }
 pub fn flag(on: bool) -> u64 { if on { 1 } else { 0 } }
 
 pub fn setting(key: std.ffi.CStr) -> bool needs { Mac } { Mac.get_bool(Mac.defaults(Mac.defaults_class()), text(key)) }
-pub fn set_setting(key: std.ffi.CStr, on: bool) needs { Mac } { Mac.set_bool(Mac.defaults(Mac.defaults_class()), on, text(key)) }
+pub fn set_setting(key: std.ffi.CStr, on: bool) needs { Mac, std.Unsafe } {
+    if !is(GUEST) { Mac.set_bool(Mac.defaults(Mac.defaults_class()), on, text(key)) }
+}

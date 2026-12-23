@@ -22,7 +22,7 @@ pub fn build_camera() needs { Mac, std.Unsafe } {
     keep(PREVIEW, layer.raw)
     let cover = Mac.new(Mac.layer_class())
     Mac.set_background(cover, Mac.cg_color(dark()))
-    Mac.set_stretch(cover, 2 | 16)
+    Mac.set_layer_stretch(cover, 2 | 16)
     Mac.add_layer(layer, cover)
     keep(COVER, cover.raw)
     Mac.follow(layer, me(), text(c"previewing"), 0, 0)
@@ -107,14 +107,17 @@ pub fn camera_job(_data: u64) {
         if !is(WANTED) && runs(session) {
             if !is(TESTING) { Mac.stop(session) }
             keep(RUNS, 0)
+            Mac.log(5, c"birror: camera off")
         }
         let fits = is(DEVICE) && !is(DIRTY) && !is(RECHOOSE) && Mac.connected(thing(DEVICE))
         let ready = fits || set_up(session)
         if ready && is(WANTED) && !runs(session) {
             keep(START_AT, std.perf.now_ns())
+            Mac.log(5, c"birror: camera starts")
             if !is(TESTING) { Mac.start(session) }
             keep(RUNS, 1)
             keep(RUNS_AT, std.perf.now_ns())
+            Mac.log(5, c"birror: camera runs")
         }
         let trouble = if ready { 0 } else { NO_CAMERA }
         if is(WANTED) && trouble != word(TROUBLE) {
@@ -153,6 +156,7 @@ pub fn changed(_me: Obj, _cmd: Obj, _key: Option<Obj>, _of: Option<Obj>, _change
     provide { std.Unsafe, Mac } {
         if !Mac.previewing(thing(PREVIEW)) { return }
         keep(PICTURE_AT, std.perf.now_ns())
+        Mac.log(5, c"birror: first picture")
         Mac.on_main(me(), Mac.sel(c"picture:"), me(), false)
     }
 }
