@@ -12,22 +12,23 @@ The app has no Objective-C. `tools/messages.m` is some, but it only runs while l
 
 ## Before the click
 
-Only the icon exists, and the shortcut if there is one. Window and camera session take memory that a waiting app doesn't need, so they don't exist yet. birror sleeps in macOS's event loop, without timers.
+Icon and shortcut exist at once. Half a second later, if birror may use the camera, it builds the rest: session, chosen camera, size, preview layer and window. The camera stays off, and its light too, because only `startRunning` turns it on. From then on nothing is let go, and birror sleeps in macOS's event loop, without timers.
+
+Without the permission there is only the icon until the first click. While macOS asks, birror builds everything that doesn't need the answer.
 
 The icon is the split drop from `logo/mark.svg`, drawn from its path into 36×36 pixels. An SF Symbol took about half a megabyte more. Nearly all of the rest is AppKit itself: on macOS 27, birror needs 11.5 MB and a program with nothing but a letter in the menu bar 11.4.
 
 ## From the click to the picture
 
-1. The camera framework is loaded, if this is the first time.
-2. The camera is told to start, on its own queue, because it takes longest.
-3. The panel is built and appears in the meantime, without making birror the active app. It is dark until the first picture.
-4. `AVCaptureVideoPreviewLayer` shows the picture. macOS hands the camera's memory to the screen, and no frame passes through birror.
+1. The camera is told to start, on its own queue, because it takes longest.
+2. The panel appears in the meantime, without making birror the active app. It is dark, and the first picture fades in within 0.12 seconds.
+3. `AVCaptureVideoPreviewLayer` shows the picture. macOS hands the camera's memory to the screen, and no frame passes through birror.
 
 The camera runs at 1280×720, or at its full size when the picture is wider than 1280 pixels.
 
-After closing, window and session stay ready for a minute, so the next click finds them. Then birror lets them go. The one timer for that runs only during this minute.
+An earlier version let go of window and session a minute after closing. That gave no memory back, because what macOS loaded for the camera stays, and after it a click did nothing. Speed goes before memory here.
 
-What macOS loaded for the first opening stays, because a program can't unload Apple's frameworks. So waiting has a second limit from then on. A second process for the mirror would avoid that and make the first click slower. That isn't worth it.
+A click that does nothing leaves its reason in macOS's log.
 
 ## Camera queue
 
@@ -50,16 +51,17 @@ Only the camera, asked for at the first click. macOS ties it to the signature, a
 | | Limit | birror | Hand Mirror 1.6 |
 |---|---|---|---|
 | Size on disk | 150 KB | 140 KB, 28 of them the app's icon | 5.6 MB |
-| Memory while waiting, not opened yet | 12 MB | 11.5 MB | 43 MB |
-| Memory while waiting, opened before | 16 MB | 13.8 MB after ten openings, 15.1 after listing the cameras too, all without a picture | |
+| Memory while waiting, without the permission | 12 MB | 11.5 MB | |
+| Memory while waiting, after a real picture | none yet | 40 MB | 43 MB |
 | Processor while waiting | none | none | none |
 | Processor while showing | | | |
+| Permission given until the first picture ever | | 1.5 s | |
 | Click until the picture moves | | | |
 
 Empty cells are not measured yet. The [README](README.md#numbers) says how the others were.
 
-Without the camera, the first click takes 8.0 ms for the session, 5.7 for asking macOS about the permission and 18.8 for the window. An empty panel alone takes 12.9, so little of that is birror's.
+Without the camera, the session takes 8.0 ms, asking macOS about the permission 5.7 and the window 18.8. An empty panel alone takes 12.9.
 
 - `tools/build-mac.sh` fails above 150 KB, if a declared call is in neither program, or if a selector isn't reached by its own name. That last one is a mistake of Blood 0.0.19 that sends messages under the wrong name.
 - `tools/link.sh` fails above 150 KB on the Mac, or if a message doesn't fit the real class that gets it.
-- `birror-test.app` fails above 12 MB before the first opening and above 16 MB after it, if ten openings add up, or if waiting takes processor time.
+- `birror-test.app` fails above 12 MB without the permission, if a click on the icon or elsewhere doesn't do what it should, if the camera runs when it shouldn't, if ten openings add up, or if waiting takes processor time.
