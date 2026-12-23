@@ -96,6 +96,32 @@ priv fn set_up(session: Obj) -> bool needs { Mac, std.Unsafe } {
     ready
 }
 
+/// macOS needs more than a second for the first start of a camera, and little for later ones. A session that
+/// has no camera runs for a second after the launch, to have some of that done before the first click. No
+/// light goes on for it.
+pub fn warm() needs { Mac, std.Unsafe } {
+    Mac.later(thing(QUEUE), 0, Mac.at_warm())
+    Mac.after(me(), Mac.sel(c"cool:"), me(), 1.0)
+}
+
+@c_fn("birror_warm")
+pub fn on_warm(_data: u64) {
+    provide { std.Unsafe, Mac } {
+        if is(WARM) || is(WANTED) || is(RUNS) { return }
+        let pool = Mac.pool_push()
+        let empty = Mac.new(Mac.class(c"AVCaptureSession"))
+        keep(WARM, empty.raw)
+        Mac.start(empty)
+        Mac.pool_pop(pool)
+    }
+}
+
+/// The second is over. The camera's job ends the warming, as it does for a click that comes earlier.
+@c_fn("birror_cool")
+pub fn on_cool(_me: Obj, _cmd: Obj, _arg: Obj) {
+    provide { std.Unsafe, Mac } { update_camera() }
+}
+
 /// Brings the session to what is wanted. When everything was set up before, a click only starts it.
 @c_fn("birror_camera_job")
 pub fn camera_job(_data: u64) {
@@ -104,6 +130,12 @@ pub fn camera_job(_data: u64) {
         let pool = Mac.pool_push()
         defer Mac.pool_pop(pool)
         let session = thing(SESSION)
+        if is(WARM) {
+            Mac.stop(thing(WARM))
+            Mac.release(thing(WARM))
+            keep(WARM, 0)
+            Mac.log(5, c"birror: warmed up")
+        }
         if !is(WANTED) && runs(session) {
             if !is(TESTING) { Mac.stop(session) }
             keep(RUNS, 0)

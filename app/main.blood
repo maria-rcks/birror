@@ -13,6 +13,7 @@ pub fn build_delegate() needs { Mac, std.Unsafe } {
     method(d, c"click:", Mac.at_click().raw(), c"v@:@")
     method(d, c"prepare:", Mac.at_prepare().raw(), c"v@:@")
     method(d, c"picture:", Mac.at_picture().raw(), c"v@:@")
+    method(d, c"cool:", Mac.at_cool().raw(), c"v@:@")
     method(d, c"look:", Mac.at_look().raw(), c"v@:@")
     method(d, c"observeValueForKeyPath:ofObject:change:context:", Mac.at_changed().raw(), c"v@:@@@^v")
     method(d, c"trouble:", Mac.at_trouble().raw(), c"v@:@")
@@ -32,8 +33,9 @@ pub fn build_delegate() needs { Mac, std.Unsafe } {
 }
 
 /// birror's drop with the slit through its middle, from the path in logo/mark.svg, on 36 by 36 pixels. What
-/// can be seen is 24 wide and 32 high and in the middle, like the icons of its siblings.
-pub fn paint_drop() -> Obj needs { Mac } {
+/// can be seen is 24 wide and 32 high and in the middle, like the icons of its siblings. Not `whole` leaves
+/// only a bowl, for copies that get measured: nobody should take them for the real one and quit it.
+pub fn paint_drop(whole: bool) -> Obj needs { Mac } {
     let colors = Mac.color_space()
     let c = Mac.canvas(0, 36, 36, 8, 144, colors, 1)
     Mac.release(colors)
@@ -49,6 +51,10 @@ pub fn paint_drop() -> Obj needs { Mac } {
     Mac.curve(c, 19.3, 63.0, 9.0, 52.7, 9.0, 40.0)
     Mac.curve(c, 9.0, 24.0, 26.5, 13.0, 32.0, 1.0)
     Mac.fill(c)
+    if !whole {
+        Mac.erase(c, Rect { x: 0.0, y: 0.0, w: 64.0, h: 40.0 })
+        return c
+    }
     // The slit is two whole pixels wide, so its edges are sharp.
     Mac.erase(c, Rect { x: 32.0 - 1.0 / across, y: 0.0, w: 2.0 / across, h: 64.0 })
     Mac.erase(c, Rect { x: 0.0, y: 0.0, w: 64.0, h: 63.0 - 32.0 / up })
@@ -56,8 +62,8 @@ pub fn paint_drop() -> Obj needs { Mac } {
 }
 
 /// An SF Symbol would take half a megabyte more.
-priv fn draw_icon() -> Obj needs { Mac } {
-    let c = paint_drop()
+priv fn draw_icon(whole: bool) -> Obj needs { Mac } {
+    let c = paint_drop(whole)
     let picture = Mac.picture(c)
     let image = Mac.init_image(Mac.alloc(Mac.image_class()), picture, Size { w: 18.0, h: 18.0 })
     Mac.release(picture)
@@ -68,16 +74,12 @@ priv fn draw_icon() -> Obj needs { Mac } {
     image
 }
 
-/// Puts something that can be clicked into the menu bar. Copies that only get measured show a letter, so
-/// that nobody takes them for the real one.
-pub fn build_icon(picture: bool) needs { Mac, std.Unsafe } {
+pub fn build_icon(whole: bool) needs { Mac, std.Unsafe } {
     let item = Mac.retain(Mac.new_item(Mac.bar(Mac.bar_class()), -2.0))
     let button = Mac.button(item)
-    if picture {
-        let image = draw_icon()
-        Mac.set_image(button, image)
-        Mac.release(image)
-    } else { Mac.set_title(button, text(c"b")) }
+    let image = draw_icon(whole)
+    Mac.set_image(button, image)
+    Mac.release(image)
     Mac.set_target(button, me())
     Mac.set_action(button, Mac.sel(c"click:"))
     let _ = Mac.act_on(button, 2 | 8)
@@ -128,7 +130,7 @@ pub fn main() {
     provide { std.Unsafe } { provide { Mac } {
         let pool = Mac.pool_push()
         build_delegate()
-        build_icon(!setting(c"letter"))
+        build_icon(!setting(c"copy"))
         load_shortcut()
         Mac.after(me(), Mac.sel(c"prepare:"), me(), 0.5)
         Mac.pool_pop(pool)
