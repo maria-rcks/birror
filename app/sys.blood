@@ -64,6 +64,7 @@ pub shareable extern service Mac {
     @c_symbol("birror_click") fn at_click() -> std.ffi.CFn<fn(Obj, Obj, Obj) -> ()>
     @c_symbol("birror_prepare") fn at_prepare() -> std.ffi.CFn<fn(Obj, Obj, Obj) -> ()>
     @c_symbol("birror_picture") fn at_picture() -> std.ffi.CFn<fn(Obj, Obj, Obj) -> ()>
+    @c_symbol("birror_look") fn at_look() -> std.ffi.CFn<fn(Obj, Obj, Obj) -> ()>
     @c_symbol("birror_changed") fn at_changed() -> std.ffi.CFn<fn(Obj, Obj, Option<Obj>, Option<Obj>, Option<Obj>, u64) -> ()>
     @c_symbol("birror_act") fn at_act() -> std.ffi.CFn<fn(Obj, Obj, Obj) -> ()>
     @c_symbol("birror_asked") fn at_asked() -> std.ffi.CFn<fn(Obj, Obj, Obj) -> ()>
@@ -286,6 +287,7 @@ pub shareable extern service Mac {
     @objc("openURL:") fn open_url(w: Obj, url: Obj) -> bool // -NSWorkspace
 
     // measuring and clicking, for the test mode
+    fn pixels(c: Obj) -> u64 = "CGBitmapContextGetData"
     @objc("retainCount") fn holders(o: Obj) -> u64 // -NSObject
     @objc("target") fn target(o: Obj) -> Option<Obj> // -NSStatusBarButton
     @objc("windowNumber") fn window_number(w: Obj) -> i64 // -NSWindow
