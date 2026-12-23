@@ -1,6 +1,6 @@
 #!/bin/bash
 # All quiet tests at the same time, about 18 seconds, printed one after another: no window, no focus,
-# camera off. Three icons are in the menu bar meanwhile. They come at the start and go at the end,
+# camera off. Three icons are in the menu bar meanwhile, one drop and two letters. They come at the start and go at the end,
 # because an icon that leaves makes macOS arrange the others again, which would count as work.
 cd "$(dirname "$0")"
 w=$(mktemp -d); trap 'rm -rf "$w"' EXIT

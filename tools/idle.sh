@@ -9,7 +9,8 @@ own=
 if [ $# -gt 0 ]; then pid=$1; else
   # A birror that already runs is left alone.
   before=" $(pgrep -x birror | tr '\n' ' ') "
-  open -g -n birror.app; sleep 3
+  # A letter instead of the drop, so that nobody takes it for their own birror and quits it.
+  open -g -n birror.app --args -letter YES; sleep 3
   for p in $(pgrep -x birror); do case "$before" in *" $p "*) ;; *) own=$p;; esac; done
   pid=$own
 fi
@@ -17,6 +18,7 @@ fi
 trap '[ -z "$own" ] || kill "$own" 2>/dev/null' EXIT
 spent() { ps -o time= -p "$pid" | tr -d ' '; }
 a=$(spent); sleep 10; b=$(spent)
+if [ -z "$a" ] || [ -z "$b" ]; then own=; echo "FAIL  somebody ended it while it was measured, so there is no result"; exit 1; fi
 echo "processor time before and after 10 seconds: $a $b"
 # macOS's own account of the memory, by kind.
 footprint -p "$pid" 2>/dev/null || echo "$(ps -o rss= -p "$pid") KB resident"
