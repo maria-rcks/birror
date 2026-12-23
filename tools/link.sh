@@ -2,9 +2,12 @@
 # Links and signs birror.app and birror-test.app next to this script. A number as argument becomes the
 # build number:
 #   ./link.sh 2   makes an update, to see whether macOS keeps the permission
-# Fails if birror.app takes more than 150 KB on disk.
+# Fails if a message in app/sys.blood does not fit the real classes here, or if birror.app takes more than 150 KB on disk.
 set -eu
 cd "$(dirname "$0")"
+clang -fobjc-arc -mmacosx-version-min=15.0 messages.m -framework Foundation -framework AppKit \
+  -framework AVFoundation -framework QuartzCore -framework ServiceManagement -o messages
+./messages messages.txt
 one() {
   local app=$1.app/Contents
   rm -rf "$1.app"; mkdir -p $app/MacOS
@@ -16,7 +19,7 @@ one() {
     plutil -replace CFBundleIconFile -string birror $app/Info.plist
   fi
   clang -mmacosx-version-min=15.0 -Wl,-dead_strip $1.o -lobjc -framework AppKit -framework Carbon \
-    -framework QuartzCore -o $app/MacOS/$1
+    -framework CoreGraphics -framework QuartzCore -o $app/MacOS/$1
   strip -x $app/MacOS/$1
   # The requirement names the app instead of this one build, so that macOS can recognise the next build.
   # The test shares the name, and so the camera permission.
