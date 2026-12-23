@@ -86,6 +86,6 @@ Empty cells are not measured yet. [STATUS.md](STATUS.md#how-it-was-measured) say
 
 Without the camera, the session takes 8.0 ms, asking macOS about the permission 5.7 and the window 18.8. An empty panel alone takes 12.9.
 
-- `tools/build-mac.sh` fails above 150 KB, if a declared call is in neither program, or if a selector isn't reached by its own name. That last one is a mistake of Blood 0.0.19 that sends messages under the wrong name.
+- `tools/build-mac.sh` fails above 150 KB, if a declared call is in neither program, or if a selector isn't reached by its own name. That last one is a mistake of Blood up to 0.0.20 that sends messages under the wrong name.
 - `tools/link.sh` fails above 150 KB on the Mac, or if a message doesn't fit the real class that gets it.
 - `birror-test.app` reads the settings of whoever uses the Mac and never writes them. Now and then macOS needs over 7 MB instead of 6.5 for the bare application object; `run.sh` then tries once more. The test fails above 12 MB without the permission, if a click on the icon or elsewhere doesn't do what it should, if the camera runs when it shouldn't, if ten openings add up, or if waiting takes processor time.

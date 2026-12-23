@@ -23,8 +23,8 @@ END
 }
 one() {
   blood build "$1" --target macos-arm64 --emit ir -o "$w/$2" >"$w/$2.log" 2>&1 || { cat "$w/$2.log"; return 1; }
-  # Blood 0.0.19 lets clang merge the slots that hold selectors into one block. Apple's linker sorts them, and
-  # messages then go out under the wrong name. Fixed in Blood after 0.0.19 (#1460).
+  # Blood lets clang merge the slots that hold selectors into one block. Apple's linker sorts them, and messages
+  # then go out under the wrong name. Fixed in Blood's #1460, which 0.0.20 doesn't have yet.
   local flags; flags="$(sed -n 's/^cflags: //p' "$w/$2/MANIFEST.txt") -mno-global-merge"
   if [ "$2" = birror ]; then unplace "$w/$2"; fi
   llvm-link --suppress-warnings "$w/$2"/*.ll -o "$w/$2.bc"
