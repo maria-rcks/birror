@@ -13,7 +13,6 @@ pub fn build_delegate() needs { Mac, std.Unsafe } {
     method(d, c"click:", Mac.at_click().raw(), c"v@:@")
     method(d, c"prepare:", Mac.at_prepare().raw(), c"v@:@")
     method(d, c"picture:", Mac.at_picture().raw(), c"v@:@")
-    method(d, c"cool:", Mac.at_cool().raw(), c"v@:@")
     method(d, c"look:", Mac.at_look().raw(), c"v@:@")
     method(d, c"observeValueForKeyPath:ofObject:change:context:", Mac.at_changed().raw(), c"v@:@@@^v")
     method(d, c"trouble:", Mac.at_trouble().raw(), c"v@:@")

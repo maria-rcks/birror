@@ -81,8 +81,6 @@ pub shareable extern service Mac {
     @c_symbol("birror_cancel") fn at_cancel() -> std.ffi.CFn<fn(Obj, Obj, Option<Obj>) -> ()>
     @c_symbol("birror_combination") fn at_combination() -> std.ffi.CFn<fn(Obj, Obj, Obj) -> bool>
     @c_symbol("birror_right_click") fn at_right_click() -> std.ffi.CFn<fn(Obj, Obj, Obj) -> ()>
-    @c_symbol("birror_warm") fn at_warm() -> std.ffi.CFn<fn(u64) -> ()>
-    @c_symbol("birror_cool") fn at_cool() -> std.ffi.CFn<fn(Obj, Obj, Obj) -> ()>
     @c_symbol("birror_camera_job") fn at_camera_job() -> std.ffi.CFn<fn(u64) -> ()>
     @c_symbol("birror_hotkey") fn at_hotkey() -> std.ffi.CFn<fn(u64, u64, u64) -> i32>
 
@@ -289,10 +287,7 @@ pub shareable extern service Mac {
     @objc("openURL:") fn open_url(w: Obj, url: Obj) -> bool // -NSWorkspace
 
     // measuring and clicking, for the test mode
-    fn try_load(path: std.ffi.CStr, how: i32) -> Option<Obj> = "dlopen"
     fn free(at: u64) = "free"
-    fn images() -> u32 = "_dyld_image_count"
-    fn image_name(i: u32) -> Option<str> = "_dyld_get_image_name"
     fn pixels(c: Obj) -> u64 = "CGBitmapContextGetData"
     @objc("retainCount") fn holders(o: Obj) -> u64 // -NSObject
     @objc("target") fn target(o: Obj) -> Option<Obj> // -NSStatusBarButton
@@ -303,6 +298,8 @@ pub shareable extern service Mac {
     fn cmio(object: u32, @ptr what: [u32], qualifier: u32, with: u64, size: u32, mut used: u32, into: u64) -> i32 = "CMIOObjectGetPropertyData"
     @objc("formats") fn formats(d: Obj) -> Obj // -AVCaptureDevice
     @objc("formatDescription") fn description_of(f: Obj) -> Obj // -AVCaptureDeviceFormat
+    @objc("videoSupportedFrameRateRanges") fn rates(f: Obj) -> Obj // -AVCaptureDeviceFormat
+    @objc("maxFrameRate") fn max_rate(r: Obj) -> f64 // -AVFrameRateRange
     fn dimensions(d: Obj) -> u64 = "CMVideoFormatDescriptionGetDimensions"
     fn pixel_kind(d: Obj) -> u32 = "CMFormatDescriptionGetMediaSubType"
     @objc("isPortraitEffectSupported") fn has_portrait(f: Obj) -> bool // -AVCaptureDeviceFormat

@@ -61,9 +61,7 @@ pub const PICTURE_AT: u64 = 33
 pub const ME: u64 = 34
 /// A test runs on somebody's Mac: their settings are read and never written.
 pub const GUEST: u64 = 35
-/// A session without a camera, while it runs to warm macOS up. Only the camera queue touches it.
-pub const WARM: u64 = 36
-pub const WORDS: u64 = 37
+pub const WORDS: u64 = 36
 
 /// `TROUBLE`: nothing, no camera, no permission.
 pub const NO_CAMERA: u64 = 1

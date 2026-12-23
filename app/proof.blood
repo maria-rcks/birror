@@ -2,10 +2,8 @@
 ///   --test       takes no focus, shows no window, leaves the camera off; about 13 seconds
 ///   --plain      only the quiet start, for its memory; about 5 seconds
 ///   --show       opens the mirror ten times with the camera and measures it; about 25 seconds
-///   --warm KIND  tries a way to make the first start faster, with the camera off; about 3 seconds
-///   --first KIND the same, and then opens the mirror once to measure that start; about 5 seconds
-///   --images     names what is loaded before the first click
-///   --formats    starts the camera with each of its formats and measures that; about 30 seconds
+///   --rest A B   lets the camera rest A seconds and starts it, then B seconds, and so on
+///   --formats A  starts the camera with each of its formats, always after A seconds of rest
 namespace birror
 
 const MEGABYTE: u64 = 1_048_576
@@ -130,7 +128,6 @@ priv fn ready_proof(into: u64) -> u64 needs { std.sys.Stdio, Mac, std.Unsafe } {
     let failed = say(status != 3 || is(DEVICE), "camera loaded")
     failed += say(!Mac.running(thing(SESSION)), "session not running")
     failed += still_dark(before, lights(), "getting ready turned no camera on")
-    if status == 3 { failed += watch_warming() }
     failed + rest(into, 2.0, 0)
 }
 
@@ -229,54 +226,55 @@ priv fn show_proof(into: u64) -> u64 needs { std.sys.Stdio, Mac, std.Unsafe } {
     failed + steady(early, used(into).memory) + rest(into, 3.0, 0)
 }
 
-/// Starts the camera twice as `what` and says how long the picture took.
-priv fn start_as(what: str, format: Option<Obj>) needs { std.sys.Stdio, Mac, std.Unsafe } {
+/// Lets the camera rest, starts it as `what`, and says how long that took.
+priv fn start_as(what: str, format: Option<Obj>, seconds: u64) needs { std.sys.Stdio, Mac, std.Unsafe } {
     let session = thing(SESSION)
     let device = thing(DEVICE)
-    for turn in 1u64..=2 {
-        keep(PICTURE_AT, 0)
-        let a = std.perf.now_ns()
-        // A session picks a format of its own when it starts, unless the camera is locked until then.
-        let locked = if format is .Some(f) {
-            let got = Mac.lock_device(device, 0)
-            if got { Mac.set_format(device, f) }
-            got
-        } else { false }
-        Mac.start(session)
-        if locked { Mac.unlock_device(device) }
-        let b = std.perf.now_ns()
-        pump(4.0, true)
-        std.sys.Stdio.eprintln("      $what, start $turn: runs after ${between(a, b)} ms, first picture after ${between(a, word(PICTURE_AT))} ms")
-        pump(0.3, false)
-        Mac.stop(session)
-        pump(0.3, false)
-    }
+    Mac.hide(thing(PANEL), .None)
+    pump(seconds.to_f64(), false)
+    // The camera never runs without a visible picture, here neither.
+    Mac.show_anyway(thing(PANEL))
+    let a = std.perf.now_ns()
+    // A session picks a format of its own when it starts, unless the camera is locked until then.
+    let locked = if format is .Some(f) {
+        let got = Mac.lock_device(device, 0)
+        if got { Mac.set_format(device, f) }
+        got
+    } else { false }
+    Mac.start(session)
+    if locked { Mac.unlock_device(device) }
+    std.sys.Stdio.eprintln("      $what, after $seconds s of rest: the camera runs after ${between(a, std.perf.now_ns())} ms")
+    pump(0.7, false)
+    Mac.stop(session)
 }
 
-/// Every size the camera offers, which video effects macOS would add to it, and how soon a picture comes.
-pub fn prove_formats() -> u8 needs { std.sys.Stdio, Mac, std.Unsafe } {
-    let into = Mac.calloc(1, 512)
-    let app = Mac.app(Mac.app_class())
-    build_delegate()
-    keep(GUEST, 1)
-    let _ = Mac.set_policy(app, 1)
-    Mac.finish_launching(app)
-    build_icon(true)
-    load_framework()
-    if check_permission() != 3 { return say(false, "camera permission").to_u8() }
-    prepare()
-    Mac.now_wait(thing(QUEUE), 0, Mac.at_camera_job())
-    if !is(DEVICE) { return say(false, "camera").to_u8() }
-    // The camera never runs without a visible picture, here neither.
+/// Mirror and camera ready, for the two measurements below. False if there is no permission or no camera.
+priv fn ready_to_start() -> bool needs { std.sys.Stdio, Mac, std.Unsafe } {
+    if !get_ready() { let _ = say(false, "camera permission"); return false }
+    if !is(DEVICE) { let _ = say(false, "camera"); return false }
     Mac.set_opacity(thing(COVER), 0.0)
-    Mac.show_anyway(thing(PANEL))
-    pump(0.5, false)
+    true
+}
+
+/// How long a start takes after each of these rests. The first one only makes sure that the camera was awake.
+pub fn prove_rest(rests: Vec<u64>) -> u8 needs { std.sys.Stdio, Mac, std.Unsafe } {
+    if !ready_to_start() { return 1 }
+    start_as("to wake it", .None, 0)
+    for seconds in rests { start_as("720p preset", .None, seconds) }
+    Mac.hide(thing(PANEL), .None)
+    std.sys.Stdio.eprintln("RESULT: all good")
+    0
+}
+
+/// Every size the camera offers, its highest frame rate, which video effects macOS would add, and how soon
+/// it runs after a rest.
+pub fn prove_formats(seconds: u64) -> u8 needs { std.sys.Stdio, Mac, std.Unsafe } {
+    if !ready_to_start() { return 1 }
     let session = thing(SESSION)
-    start_as("720p preset", .None)
-    step("that", into)
+    start_as("to wake it", .None, 0)
+    start_as("720p preset", .None, seconds)
     Mac.set_preset(session, constant(c"AVCaptureSessionPresetHigh"))
-    start_as("high preset", .None)
-    step("that", into)
+    start_as("high preset", .None, seconds)
     let all = Mac.formats(thing(DEVICE))
     let seen: Vec<u64> = []
     for i in 0..Mac.count(all) {
@@ -285,73 +283,37 @@ pub fn prove_formats() -> u8 needs { std.sys.Stdio, Mac, std.Unsafe } {
         let size = Mac.dimensions(d)
         let w = size & 0xffff_ffff
         let h = size >> 32
+        let rates = Mac.rates(f)
+        let fps: u64 = 0
+        for r in 0..Mac.count(rates) {
+            let one = Mac.max_rate(Mac.at(rates, r)).to_u64()
+            if one > fps { fps = one }
+        }
         let effects = "${if Mac.has_portrait(f) { " portrait" } else { "" }}${if Mac.has_light(f) { " light" } else { "" }}${if Mac.has_stage(f) { " stage" } else { "" }}${if Mac.has_reactions(f) { " reactions" } else { "" }}"
-        std.sys.Stdio.eprintln("      format $i: $w x $h, pixels ${Mac.pixel_kind(d)}, effects:${if effects == "" { " none" } else { effects }}")
+        std.sys.Stdio.eprintln("      format $i: $w x $h, up to $fps a second, pixels ${Mac.pixel_kind(d)}, effects:${if effects == "" { " none" } else { effects }}")
         // Each size once, and no more than six.
         if seen.contains(size) || seen.len() >= 6 { continue }
         seen.push(size)
-        start_as("$w x $h", .Some(f))
-        step("that", into)
+        start_as("$w x $h", .Some(f), seconds)
     }
+    // Again at the end, to see how much two equal starts differ.
+    Mac.set_preset(session, constant(c"AVCaptureSessionPreset1280x720"))
+    start_as("720p preset", .None, seconds)
     Mac.hide(thing(PANEL), .None)
     let failed = say(!Mac.running(session), "camera off")
     std.sys.Stdio.eprintln("RESULT: ${if failed == 0 { "all good" } else { "$failed failed" }}")
     failed.to_u8()
 }
 
-/// Lets the app warm up as after its start, and looks at the cameras the whole time.
-priv fn watch_warming() -> u64 needs { std.sys.Stdio, Mac, std.Unsafe } {
-    let before = lights()
-    let begun = std.perf.now_ns()
-    warm()
-    let most = before
-    let looks: u64 = 0
-    let ran = false
-    while std.perf.now_ns() < begun + 5_000_000_000 {
-        let now = lights()
-        looks += 1
-        if now.on > most.on || now.asked == 0 { most = now }
-        if is(WARM) { ran = true } else if ran { break }
-        pump(0.01, false)
-    }
-    say(ran && !is(WARM), "warmed up with a session without a camera, over after ${since(begun)} ms") + still_dark(before, most, "looked $looks times meanwhile")
-}
-
-/// Tries to have done before the first click what macOS does at the first start of a camera. `libs` loads
-/// the frameworks named, `session` runs a session without a camera once, `both` does both, `none` nothing.
-/// Watches all cameras meanwhile.
-priv fn warm_up(kind: str, libs: Vec<str>, into: u64) -> u64 needs { std.sys.Stdio, Mac, std.Unsafe } {
-    let failed: u64 = 0
-    let before = lights()
-    let a = used(into)
-    let images = Mac.images()
-    if kind == "libs" || kind == "both" {
-        let missing: u64 = 0
-        for path in libs {
-            provide { std.mem.Arena } {
-                let name = try { std.ffi.CStr.from_str(path)? } catch { std.Malformed { .. } => c"" }
-                if Mac.try_load(name, 1) is .None { missing += 1 }
-            }
-        }
-        failed += say(libs.len() > 0, "${libs.len()} frameworks asked for, $missing not there")
-    }
-    if kind == "session" || kind == "both" {
-        failed += watch_warming()
-    }
-    let b = used(into)
-    std.sys.Stdio.eprintln("      $kind: ${tenths(b.cpu - a.cpu, 1_000_000)} ms of processor time, ${Mac.images() - images} more frameworks loaded, memory from ${tenths(a.memory, MEGABYTE)} to ${tenths(b.memory, MEGABYTE)} MB")
-    failed + still_dark(before, lights(), "after it")
-}
-
 /// Everything as in the app before the first click.
-priv fn get_ready(icon: bool) -> bool needs { std.sys.Stdio, Mac, std.Unsafe } {
+priv fn get_ready() -> bool needs { std.sys.Stdio, Mac, std.Unsafe } {
     let app = Mac.app(Mac.app_class())
     let pool = Mac.pool_push()
     build_delegate()
     keep(GUEST, 1)
     let _ = Mac.set_policy(app, 1)
     Mac.finish_launching(app)
-    if icon { build_icon(false) }
+    build_icon(false)
     load_framework()
     let allowed = check_permission() == 3
     prepare()
@@ -359,40 +321,6 @@ priv fn get_ready(icon: bool) -> bool needs { std.sys.Stdio, Mac, std.Unsafe } {
     Mac.pool_pop(pool)
     pump(0.5, false)
     allowed
-}
-
-/// One way to warm up, in a process of its own. With `camera`, opens the mirror once afterwards and says how
-/// long the first start took; without, the camera stays off and nothing is shown.
-pub fn prove_warm(kind: str, libs: Vec<str>, camera: bool) -> u8 needs { std.sys.Stdio, Mac, std.Unsafe } {
-    let into = Mac.calloc(1, 512)
-    let allowed = get_ready(camera)
-    let failed = say(lights().asked > 0, "macOS answers for ${lights().asked} cameras")
-    failed += warm_up(kind, libs, into)
-    if camera {
-        if !allowed { return say(false, "camera permission").to_u8() }
-        pump(0.5, false)
-        let before = lights()
-        let images = Mac.images()
-        let click = std.perf.now_ns()
-        Mac.click(Mac.button(thing(ITEM)), .None)
-        pump(5.0, true)
-        failed += say(is(RUNS_AT), "FIRST START after $kind: camera runs ${between(click, word(RUNS_AT))} ms after the click, ${Mac.images() - images} frameworks loaded by it")
-        // This is also what shows that the check above would notice a camera.
-        failed += say(lights().on > before.on, "macOS says so too: ${lights().on} cameras run")
-        pump(0.7, false)
-        Mac.cancel(thing(PANEL), .None)
-        Mac.now_wait(thing(QUEUE), 0, Mac.at_camera_job())
-        failed += say(!Mac.running(thing(SESSION)), "camera off")
-    }
-    std.sys.Stdio.eprintln("RESULT: ${if failed == 0 { "all good" } else { "$failed failed" }}")
-    failed.to_u8()
-}
-
-/// Names everything that is loaded when birror is ready for a click.
-pub fn prove_images() -> u8 needs { std.sys.Stdio, Mac, std.Unsafe } {
-    let _ = get_ready(false)
-    for i in 0..Mac.images() { if Mac.image_name(i) is .Some(name) { std.sys.Stdio.eprintln(name) } }
-    0
 }
 
 /// Whether the camera may be used, without asking for it.
