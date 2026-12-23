@@ -16,12 +16,12 @@ Icon and shortcut exist at once. Half a second later, if birror may use the came
 
 Without the permission there is only the icon until the first click. While macOS asks, birror builds everything that doesn't need the answer.
 
-The icon is the split drop from `logo/mark.svg`, drawn from its path into 36×36 pixels. An SF Symbol took about half a megabyte more. Nearly all of the rest is AppKit itself: on macOS 27, birror needs 11.5 MB and a program with nothing but a letter in the menu bar 11.4.
+The icon is the split drop from `logo/mark.svg`, drawn from its path into 36×36 pixels. What can be seen of it is 24×32, in the middle, the same as the icons of its siblings. An SF Symbol took about half a megabyte more. Nearly all of the rest is AppKit itself: on macOS 27, birror needs 11.5 MB and a program with nothing but a letter in the menu bar 11.4.
 
 ## From the click to the picture
 
 1. The camera is told to start, on its own queue, because it takes longest.
-2. The panel appears in the meantime, without making birror the active app. It is dark, and the first picture fades in within 0.12 seconds.
+2. The panel appears in the meantime, without making birror the active app. It is dark, and lights up within 0.12 seconds once the camera runs.
 3. `AVCaptureVideoPreviewLayer` shows the picture. macOS hands the camera's memory to the screen, and no frame passes through birror.
 
 The camera runs at 1280×720, or at its full size when the picture is wider than 1280 pixels.
@@ -67,6 +67,9 @@ Only the camera, asked for at the first click. macOS ties it to the signature, a
 | Processor while waiting | none | none | none |
 | Processor while showing | | | |
 | Permission given until the first picture ever | | 1.5 s | |
+| Click until the window is there | | 8 to 21 ms | |
+| Click until the camera runs, first time after the start | | 1.33 s | |
+| Click until the camera runs, later | | 155 ms | |
 | Click until the picture moves | | | |
 
 Empty cells are not measured yet. The [README](README.md#numbers) says how the others were.

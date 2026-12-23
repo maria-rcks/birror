@@ -22,7 +22,7 @@ Early work. [STATUS.md](STATUS.md) says what has been seen working and what hasn
 
 Nearly all of the 40 MB is macOS's own camera code, which stays loaded after the first picture. Once it may use the camera, birror gets everything ready soon after it starts, so that a click only has to start it. That takes 14.8 MB until the first picture. The tests fail above 150 KB, and above 12 MB without the camera permission.
 
-One run each on an Apple M2 with macOS 27.3. The size is what `du` counts, the memory what macOS's `footprint` counts, and `ps` would show processor time from a hundredth of a second. Version 1.6 is from 2022; the App Store lists the current one, 4.0.6, with 25.8 MB. The first picture ever took birror 1.5 seconds after the permission was given, 0.9 of them until the camera itself delivered. Hand Mirror isn't measured there yet.
+One run each on an Apple M2 with macOS 27.3. The size is what `du` counts, the memory what macOS's `footprint` counts, and `ps` would show processor time from a hundredth of a second. Version 1.6 is from 2022; the App Store lists the current one, 4.0.6, with 25.8 MB. The window is there 8 to 21 ms after a click. The camera runs 155 ms after it, but the first time after birror starts it takes macOS 1.33 s. One opening each; Hand Mirror isn't measured there yet.
 
 ## Build
 
