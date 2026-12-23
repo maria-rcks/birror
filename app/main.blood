@@ -25,7 +25,7 @@ pub fn build_delegate() needs { Mac, std.Unsafe } {
     keep(FREE, flag(setting(c"free")))
 }
 
-/// birror's drop with the slit through its middle, 18 points wide, drawn from the path in logo/birror.svg.
+/// birror's drop with the slit through its middle, 18 points wide, drawn from the path in logo/mark.svg.
 /// An SF Symbol would take half a megabyte more.
 priv fn draw_icon() -> Obj needs { Mac } {
     let colors = Mac.color_space()
