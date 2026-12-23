@@ -3,6 +3,9 @@ namespace birror_test
 
 pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env } {
     let args = std.os.args()
-    let show = args.len() > 0 && args[0] == "--show"
-    provide { std.Unsafe } { provide { birror.Mac } { birror.prove(show) } }
+    let mode = if args.len() > 0 { args[0].clone() } else { "" }
+    provide { std.Unsafe } { provide { birror.Mac } {
+        if mode == "--permission" { return birror.prove_permission() }
+        birror.prove(mode == "--show", mode != "--plain")
+    } }
 }

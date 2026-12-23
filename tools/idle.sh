@@ -14,7 +14,7 @@ fi
 spent() { ps -o time= -p "$pid" | tr -d ' '; }
 a=$(spent); sleep 10; b=$(spent)
 echo "processor time before and after 10 seconds: $a $b"
-memory=$(footprint -p "$pid" 2>/dev/null | grep -m1 -i 'footprint:')
-echo "${memory:-$(ps -o rss= -p "$pid") KB resident}"
+# macOS's own account of the memory, by kind.
+footprint -p "$pid" 2>/dev/null || echo "$(ps -o rss= -p "$pid") KB resident"
 if [ -n "$own" ]; then kill "$pid"; fi
 [ "$a" = "$b" ]
