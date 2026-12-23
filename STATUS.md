@@ -15,6 +15,15 @@ On an Apple M2 with macOS 27.3, by `link.sh` and `test.sh`:
 
 On Linux, every build checks the size and that each declared call is in the program.
 
+## How it was measured
+
+Everything on one Apple M2 with macOS 27.3.
+
+- **Size:** what `du` counts for the whole app, birror's icon included. The 26 MB of Hand Mirror 4 are what the App Store lists for 4.0.6 (25.8 MB). That version wasn't installed or measured.
+- **Memory:** what macOS's `footprint` counts, or the same number asked for by birror's test itself. While waiting, several runs gave 11.4 to 11.6 MB, and 14.8 MB with the camera loaded. The 40 MB after a real picture come from one run of an earlier version, the 43 MB of Hand Mirror 1.6 from one run too. It wasn't noted whether Hand Mirror had shown its picture before.
+- **Processor time while waiting:** `ps`, before and after 10 seconds. It shows hundredths of a second, and neither app used one.
+- **From the click on:** three real openings, read from the lines birror writes to macOS's log. The camera counts as running when macOS says so. The first picture comes some frames later and isn't measured. Nor is Hand Mirror.
+
 ## Not tried yet
 
 - **The picture in the current version:** that it fades in, and that the camera goes off with it.

@@ -82,7 +82,7 @@ Only the camera, asked for at the first click. macOS ties it to the signature, a
 | Click until the camera runs, after 2 seconds of rest | | 0.16 s | |
 | Click until the picture moves | | | |
 
-Empty cells are not measured yet. The [README](README.md#numbers) says how the others were.
+Empty cells are not measured yet. [STATUS.md](STATUS.md#how-it-was-measured) says how the others were.
 
 Without the camera, the session takes 8.0 ms, asking macOS about the permission 5.7 and the window 18.8. An empty panel alone takes 12.9.
 
