@@ -1,0 +1,121 @@
+/// The camera. All of it happens on one queue, because starting and stopping take long. The window only
+/// says what it wants, and `camera_job` brings the session there. The system draws the picture into the
+/// preview layer, so no frame passes through birror.
+namespace birror
+
+/// Session, layer and queue. Nothing here needs the permission or turns the camera on.
+pub fn build_camera() needs { Mac, std.Unsafe } {
+    let session = Mac.new(Mac.session_class())
+    keep(SESSION, session.raw)
+    let layer = Mac.init_preview(Mac.alloc(Mac.preview_class()), session)
+    Mac.set_gravity(layer, Mac.fill().read())
+    keep(PREVIEW, layer.raw)
+    keep(QUEUE, Mac.new_queue(c"dev.birror.camera", Mac.queue_kind(0, 0x21, 0)).raw)
+    let center = Mac.center(Mac.center_class())
+    Mac.observe(center, me(), Mac.sel(c"unplugged:"), Mac.note_unplugged().read(), .None)
+    Mac.observe(center, me(), Mac.sel(c"failed:"), Mac.note_error().read(), .Some(session))
+}
+
+/// Asks the camera queue to bring the session to what is wanted now.
+pub fn update_camera() needs { Mac, std.Unsafe } {
+    Mac.later(thing(QUEUE), 0, Mac.at_camera_job())
+}
+
+pub fn want_camera(on: bool) needs { Mac, std.Unsafe } {
+    keep(WANTED, flag(on))
+    update_camera()
+}
+
+/// The chosen camera, or the system's default while that one is away.
+priv fn choose() -> Option<Obj> needs { Mac, std.Unsafe } {
+    if Mac.get_text(Mac.defaults(Mac.defaults_class()), text(c"camera")) is .Some(id) {
+        if Mac.device_named(Mac.device_class(), id) is .Some(chosen) { if Mac.connected(chosen) { return .Some(chosen) } }
+        // It may be back the next time.
+        keep(RECHOOSE, 1)
+    }
+    Mac.default_device(Mac.device_class(), Mac.video().read())
+}
+
+/// Puts the right camera into the session. False if there is none that can be used.
+priv fn load_camera(session: Obj) -> bool needs { Mac, std.Unsafe } {
+    if is(DEVICE) && !is(RECHOOSE) && Mac.connected(thing(DEVICE)) { return true }
+    keep(RECHOOSE, 0)
+    let choice = choose()
+    if is(INPUT) {
+        if choice is .Some(same) { if Mac.same(same, thing(DEVICE)) { return true } }
+        Mac.remove_input(session, thing(INPUT))
+        Mac.release(thing(INPUT))
+        Mac.release(thing(DEVICE))
+        keep(INPUT, 0)
+        keep(DEVICE, 0)
+    }
+    let .Some(device) = choice else { return false }
+    let .Some(input) = Mac.new_input(Mac.input_class(), device, 0) else { return false }
+    if !Mac.can_add(session, input) { return false }
+    Mac.add_input(session, input)
+    keep(INPUT, Mac.retain(input).raw)
+    keep(DEVICE, Mac.retain(device).raw)
+    true
+}
+
+@c_fn("birror_camera_job")
+pub fn camera_job(_data: u64) {
+    provide { std.Unsafe, Mac } {
+        let pool = Mac.pool_push()
+        defer Mac.pool_pop(pool)
+        let session = thing(SESSION)
+        if !is(WANTED) && Mac.running(session) { Mac.stop(session) }
+        Mac.begin(session)
+        let ready = load_camera(session)
+        if ready {
+            let small = Mac.preset_720().read()
+            let preset = if !is(LARGE) && Mac.can_preset(session, small) { small } else { Mac.preset_high().read() }
+            if !Mac.same(Mac.preset(session), preset) { Mac.set_preset(session, preset) }
+            if Mac.connection(thing(PREVIEW)) is .Some(line) {
+                if Mac.can_mirror(line) {
+                    Mac.auto_mirror(line, false)
+                    Mac.set_mirrored(line, !setting(c"unmirrored"))
+                }
+            }
+        }
+        Mac.commit(session)
+        if ready && is(WANTED) && !Mac.running(session) { Mac.start(session) }
+        let trouble = if ready { 0 } else { NO_CAMERA }
+        if is(WANTED) && trouble != word(TROUBLE) {
+            keep(TROUBLE, trouble)
+            Mac.on_main(me(), Mac.sel(c"trouble:"), me(), false)
+        }
+    }
+}
+
+/// The session gave up. One more try for each time the mirror is opened, then the sign for no camera.
+@c_fn("birror_failed")
+pub fn failed(_me: Obj, _cmd: Obj, _note: Obj) {
+    provide { std.Unsafe, Mac } {
+        if !is(WANTED) { return }
+        if is(RETRIED) {
+            keep(TROUBLE, NO_CAMERA)
+            Mac.on_main(me(), Mac.sel(c"trouble:"), me(), false)
+            return
+        }
+        keep(RETRIED, 1)
+        update_camera()
+    }
+}
+
+/// A camera was unplugged. If the mirror is open it goes on with what is there.
+@c_fn("birror_unplugged")
+pub fn unplugged(_me: Obj, _cmd: Obj, _note: Obj) {
+    provide { std.Unsafe, Mac } {
+        if is(WANTED) { update_camera() }
+    }
+}
+
+/// Every camera that can be chosen, the iPhone's included.
+pub fn cameras() -> Obj needs { Mac, std.Unsafe } {
+    let kinds = Mac.autorelease(Mac.new(Mac.array_class()))
+    Mac.add(kinds, Mac.kind_built_in().read())
+    Mac.add(kinds, Mac.kind_external().read())
+    Mac.add(kinds, Mac.kind_iphone().read())
+    Mac.devices(Mac.discover(Mac.discovery_class(), kinds, Mac.video().read(), 0))
+}
