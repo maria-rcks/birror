@@ -10,7 +10,10 @@ pub fn build_delegate() needs { Mac, std.Unsafe } {
     let d = Mac.new_class(Mac.object_class(), c"BirrorDelegate", 0)
     method(d, c"act:", Mac.at_act().raw(), c"v@:@")
     method(d, c"asked:", Mac.at_asked().raw(), c"v@:@")
-    method(d, c"drop:", Mac.at_drop().raw(), c"v@:@")
+    method(d, c"click:", Mac.at_click().raw(), c"v@:@")
+    method(d, c"prepare:", Mac.at_prepare().raw(), c"v@:@")
+    method(d, c"picture:", Mac.at_picture().raw(), c"v@:@")
+    method(d, c"observeValueForKeyPath:ofObject:change:context:", Mac.at_changed().raw(), c"v@:@@@^v")
     method(d, c"trouble:", Mac.at_trouble().raw(), c"v@:@")
     method(d, c"unplugged:", Mac.at_unplugged().raw(), c"v@:@")
     method(d, c"failed:", Mac.at_failed().raw(), c"v@:@")
@@ -62,7 +65,7 @@ pub fn build_icon(picture: bool) needs { Mac, std.Unsafe } {
         Mac.release(image)
     }
     Mac.set_target(button, me())
-    Mac.set_action(button, Mac.sel(c"act:"))
+    Mac.set_action(button, Mac.sel(c"click:"))
     let _ = Mac.act_on(button, 2 | 8)
     keep(ITEM, item.raw)
 }
@@ -70,9 +73,18 @@ pub fn build_icon(picture: bool) needs { Mac, std.Unsafe } {
 /// Click, shortcut, or opening the app again: shows the mirror or puts it away.
 pub fn toggle() needs { Mac, std.Unsafe, objc.BlockRuntime } {
     if is(OPEN) { close_mirror(); return }
-    if is(ASKING) { return }
+    if is(ASKING) {
+        keep(IGNORED, 2)
+        Mac.log(5, c"click ignored: macOS still asks whether the camera may be used")
+        return
+    }
     if !is(SESSION) { build_camera() }
-    if !is(ALLOWED) && check_permission() == 0 { ask_permission(); return }
+    if !is(ALLOWED) && !is(TESTING) && check_permission() == 0 {
+        ask_permission()
+        // While macOS asks, everything else gets ready.
+        prepare()
+        return
+    }
     open_mirror()
 }
 
@@ -80,7 +92,7 @@ pub fn toggle() needs { Mac, std.Unsafe, objc.BlockRuntime } {
 pub fn on_asked(_me: Obj, _cmd: Obj, _arg: Obj) {
     provide { std.Unsafe, Mac, objc.BlockSys, objc.DarwinBlockRuntime } {
         keep(ASKING, 0)
-        if check_permission() == 3 { open_mirror() } else { drop_later(1.0) }
+        if check_permission() == 3 { open_mirror() }
     }
 }
 
@@ -104,6 +116,7 @@ pub fn main() {
         build_delegate()
         build_icon(true)
         load_shortcut()
+        Mac.after(me(), Mac.sel(c"prepare:"), me(), 0.5)
         Mac.pool_pop(pool)
         Mac.run(Mac.app(Mac.app_class()))
     } }

@@ -44,10 +44,13 @@ pub fn new_panel(w: f64, h: f64, style: u64) -> Obj needs { Mac, std.Unsafe } {
     panel
 }
 
+/// What is there before the picture.
+pub fn dark() -> Obj needs { Mac } { Mac.rgba(Mac.color_class(), 0.07, 0.07, 0.08, 1.0) }
+
 pub fn build_window() needs { Mac, std.Unsafe } {
     let panel = new_panel(640.0, 360.0, RESIZABLE)
     Mac.set_min_size(panel, Size { w: 200.0, h: 150.0 })
-    Mac.set_background(panel, Mac.rgba(Mac.color_class(), 0.07, 0.07, 0.08, 1.0))
+    Mac.set_background(panel, dark())
     let content = Mac.content(panel)
     let picture = Mac.init_view(Mac.alloc(Mac.view_class()), Rect { x: 0.0, y: 0.0, w: 640.0, h: 360.0 })
     Mac.set_layer(picture, thing(PREVIEW))
@@ -124,75 +127,73 @@ priv fn measure_picture() needs { Mac, std.Unsafe } {
     if large == word(LARGE) { return }
     keep(LARGE, large)
     set_setting(c"large", large != 0)
+    keep(DIRTY, 1)
     if is(WANTED) { update_camera() }
 }
 
-/// How long the window stays ready after it was closed, in seconds.
-const READY: f64 = 60.0
-
-/// Lets go of window and session in a while, unless the mirror is opened before.
-pub fn drop_later(seconds: f64) needs { Mac } {
-    keep_ready()
-    Mac.after(me(), Mac.sel(c"drop:"), me(), seconds)
+/// Session and window, both hidden and off. Kept from then on: a mirror should be there at once.
+pub fn prepare() needs { Mac, std.Unsafe } {
+    if !is(SESSION) { build_camera() }
+    if !is(PANEL) { build_window() }
 }
 
-priv fn keep_ready() needs { Mac } { Mac.cancel_after(Mac.object_class(), me()) }
-
-/// Nobody needs the window now. Gives back what macOS lets go of.
-@c_fn("birror_drop")
-pub fn on_drop(_me: Obj, _cmd: Obj, _arg: Obj) {
+/// A quiet moment after the start. With the permission, everything is made ready up to the camera's start.
+@c_fn("birror_prepare")
+pub fn on_prepare(_me: Obj, _cmd: Obj, _arg: Obj) {
     provide { std.Unsafe, Mac } {
-        if is(OPEN) || is(ASKING) { return }
-        let pool = Mac.pool_push()
-        if is(RECORDER) {
-            // Still waiting for keys: later.
-            if Mac.is_visible(thing(RECORDER)) { Mac.pool_pop(pool); drop_later(READY); return }
-            Mac.close(thing(RECORDER))
-            Mac.release(thing(RECORDER))
-            keep(RECORDER, 0)
-        }
-        if is(PANEL) {
-            clear_notice()
-            let panel = thing(PANEL)
-            keep(PANEL, 0)
-            Mac.close(panel)
-            Mac.release(panel)
-        }
-        if is(SESSION) {
-            // Only these two: macOS tells the app through the same center that it is quitting.
-            let center = Mac.center(Mac.center_class())
-            Mac.ignore(center, me(), .Some(constant(c"AVCaptureDeviceWasDisconnectedNotification")), .None)
-            Mac.ignore(center, me(), .Some(constant(c"AVCaptureSessionRuntimeErrorNotification")), .None)
-            Mac.now_wait(thing(QUEUE), 0, Mac.at_drop_camera())
-        }
-        Mac.flush(Mac.transaction_class())
-        Mac.pool_pop(pool)
-        let _ = Mac.tidy(0, 0)
+        load_framework()
+        if check_permission() != 3 { return }
+        prepare()
+        keep(LARGE, flag(setting(c"large")))
+        update_camera()
     }
+}
+
+/// `seconds` until the dark cover is gone, or 0 to put it back.
+priv fn uncover(seconds: f64) needs { Mac, std.Unsafe } {
+    let t = Mac.transaction_class()
+    Mac.begin_change(t)
+    Mac.set_duration(t, seconds)
+    if seconds == 0.0 {
+        let size = Mac.frame(thing(PANEL))
+        Mac.set_frame(thing(COVER), Rect { x: 0.0, y: 0.0, w: size.w, h: size.h })
+    }
+    Mac.set_opacity(thing(COVER), if seconds > 0.0 { 0.0 } else { 1.0 })
+    Mac.commit_change(t)
+}
+
+/// The first picture is there. Also comes by itself after a while, so that the cover can't stay.
+@c_fn("birror_picture")
+pub fn on_picture(_me: Obj, _cmd: Obj, _arg: Obj) {
+    provide { std.Unsafe, Mac } { if is(OPEN) { uncover(0.12) } }
 }
 
 pub fn open_mirror() needs { Mac, std.Unsafe, objc.BlockRuntime } {
     if is(OPEN) { return }
-    keep_ready()
-    // The camera needs longest, so it starts before there is a window.
-    keep(LARGE, flag(setting(c"large")))
-    keep(TROUBLE, if is(ALLOWED) { 0 } else { NOT_ALLOWED })
-    if is(ALLOWED) { want_camera(true) }
-    if !is(PANEL) { build_window() }
+    prepare()
     let panel = thing(PANEL)
+    keep(TROUBLE, if is(ALLOWED) { 0 } else { NOT_ALLOWED })
+    keep(PICTURE_AT, 0)
+    keep(RETRIED, 0)
+    // The camera needs longest, so it starts before the window is placed.
+    if is(ALLOWED) { want_camera(true) }
     if is(FREE) {
         keep(PLACING, 1)
         let _ = Mac.load_frame(panel, text(c"mirror"))
         keep(PLACING, 0)
     } else { go_home() }
     keep(OPEN, 1)
-    keep(RETRIED, 0)
+    uncover(0.0)
     measure_picture()
     settle()
     show_trouble()
-    Mac.show(panel, .None)
+    if is(TESTING) {
+        Mac.set_alpha(panel, 0.0)
+        Mac.ignore_mouse(panel, true)
+    } else { Mac.show(panel, .None) }
     Mac.show_anyway(panel)
     Mac.set_tint(Mac.button(thing(ITEM)), .Some(Mac.rgba(Mac.color_class(), 229.0 / 255.0, 23.0 / 255.0, 50.0 / 255.0, 1.0)))
+    Mac.after(me(), Mac.sel(c"picture:"), me(), 2.5)
 }
 
 pub fn close_mirror() needs { Mac, std.Unsafe } {
@@ -205,7 +206,7 @@ pub fn close_mirror() needs { Mac, std.Unsafe } {
     Mac.set_tint(Mac.button(thing(ITEM)), .None)
     Mac.save_frame(panel, text(c"mirror"))
     set_setting(c"free", is(FREE))
-    drop_later(READY)
+    Mac.cancel_after(Mac.object_class(), me())
 }
 
 /// A click elsewhere. The same click may also be on the icon, which must not open the mirror again.
@@ -216,7 +217,10 @@ priv fn leave() needs { Mac, std.Unsafe } {
 }
 
 /// The mirror was closed by this very click.
-pub fn just_left() -> bool needs { Mac, std.Unsafe } { std.perf.now_ns() < word(LEFT_AT) + 250_000_000 }
+pub fn just_left() -> bool needs { Mac, std.Unsafe } {
+    let now = std.perf.now_ns()
+    now >= word(LEFT_AT) && now - word(LEFT_AT) < 250_000_000
+}
 
 pub fn put_back() needs { Mac, std.Unsafe, objc.BlockRuntime } {
     keep(FREE, 0)

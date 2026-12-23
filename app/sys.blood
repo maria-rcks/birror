@@ -30,7 +30,6 @@ pub shareable extern service Mac {
     fn class(name: std.ffi.CStr) -> Obj = "objc_getClass"
     fn load(path: std.ffi.CStr, how: i32) -> Obj = "dlopen"
     fn find(from: i64, name: std.ffi.CStr) -> std.ffi.Ptr<Obj> = "dlsym"
-    fn tidy(zone: u64, goal: u64) -> u64 = "malloc_zone_pressure_relief"
 
     // drawing the icon
     fn color_space() -> Obj = "CGColorSpaceCreateDeviceRGB"
@@ -56,11 +55,17 @@ pub shareable extern service Mac {
     @objc("addObserver:selector:name:object:") fn observe(center: Obj, who: Obj, sel: Obj, name: Option<Obj>, from: Option<Obj>) // -NSNotificationCenter
     @objc("performSelector:withObject:afterDelay:") fn after(o: Obj, sel: Obj, arg: Obj, seconds: f64) // -NSObject
     @objc("cancelPreviousPerformRequestsWithTarget:") fn cancel_after(cls: Obj, o: Obj) // +NSObject
-    @objc("removeObserver:name:object:") fn ignore(center: Obj, who: Obj, name: Option<Obj>, from: Option<Obj>) // -NSNotificationCenter
     @objc_class("NSNotificationCenter") fn center_class() -> Obj
     @objc("defaultCenter") fn center(cls: Obj) -> Obj // +NSNotificationCenter
 
+    @objc("addObserver:forKeyPath:options:context:") fn follow(o: Obj, who: Obj, key: Obj, options: u64, context: u64) // -NSObject
+    fn log(level: i32, text: std.ffi.CStr) = "syslog"
+
     // our handlers
+    @c_symbol("birror_click") fn at_click() -> std.ffi.CFn<fn(Obj, Obj, Obj) -> ()>
+    @c_symbol("birror_prepare") fn at_prepare() -> std.ffi.CFn<fn(Obj, Obj, Obj) -> ()>
+    @c_symbol("birror_picture") fn at_picture() -> std.ffi.CFn<fn(Obj, Obj, Obj) -> ()>
+    @c_symbol("birror_changed") fn at_changed() -> std.ffi.CFn<fn(Obj, Obj, Option<Obj>, Option<Obj>, Option<Obj>, u64) -> ()>
     @c_symbol("birror_act") fn at_act() -> std.ffi.CFn<fn(Obj, Obj, Obj) -> ()>
     @c_symbol("birror_asked") fn at_asked() -> std.ffi.CFn<fn(Obj, Obj, Obj) -> ()>
     @c_symbol("birror_trouble") fn at_trouble() -> std.ffi.CFn<fn(Obj, Obj, Obj) -> ()>
@@ -79,8 +84,6 @@ pub shareable extern service Mac {
     @c_symbol("birror_camera_job") fn at_camera_job() -> std.ffi.CFn<fn(u64) -> ()>
     @c_symbol("birror_hotkey") fn at_hotkey() -> std.ffi.CFn<fn(u64, u64, u64) -> i32>
 
-    @c_symbol("birror_drop") fn at_drop() -> std.ffi.CFn<fn(Obj, Obj, Obj) -> ()>
-    @c_symbol("birror_drop_camera") fn at_drop_camera() -> std.ffi.CFn<fn(u64) -> ()>
 
     // queues
     fn queue_kind(base: u64, class: u32, priority: i32) -> Obj = "dispatch_queue_attr_make_with_qos_class"
@@ -167,7 +170,7 @@ pub shareable extern service Mac {
     @objc_class("NSAppearance") fn appearance_class() -> Obj
     @objc("appearanceNamed:") fn appearance(cls: Obj, name: Obj) -> Obj // +NSAppearance
     @c_symbol("NSAppearanceNameDarkAqua") fn dark_name() -> std.ffi.Ptr<Obj>
-    @objc("setBackgroundColor:") fn set_background(w: Obj, color: Obj) // -NSPanel
+    @objc("setBackgroundColor:") fn set_background(w: Obj, color: Obj) // -NSPanel -CALayer
     @objc("setContentMinSize:") fn set_min_size(w: Obj, move size: Size) // -NSPanel
     @objc("setLevel:") fn set_level(w: Obj, level: i64) // -NSPanel
     @objc("setCollectionBehavior:") fn set_behavior(w: Obj, flags: u64) // -NSPanel
@@ -175,7 +178,7 @@ pub shareable extern service Mac {
     @objc("setFrameUsingName:") fn load_frame(w: Obj, name: Obj) -> bool // -NSPanel
     @objc("frame") fn frame(o: Obj) -> Rect // -NSPanel -NSView
     @objc("setFrame:display:") fn set_window_frame(w: Obj, move frame: Rect, display: bool) // -NSPanel
-    @objc("setFrame:") fn set_frame(v: Obj, move frame: Rect) // -NSView
+    @objc("setFrame:") fn set_frame(v: Obj, move frame: Rect) // -NSView -CALayer
     @objc("inLiveResize") fn resizing(w: Obj) -> bool // -NSPanel
     @objc("occlusionState") fn occlusion(w: Obj) -> u64 // -NSPanel
     @objc("isVisible") fn is_visible(w: Obj) -> bool // -NSPanel
@@ -183,7 +186,6 @@ pub shareable extern service Mac {
     @objc("orderFrontRegardless") fn show_anyway(w: Obj) // -NSPanel
     @objc("orderOut:") fn hide(w: Obj, sender: Option<Obj>) // -NSPanel
     @objc("cancelOperation:") fn cancel(w: Obj, sender: Option<Obj>) // -BirrorPanel
-    @objc("close") fn close(w: Obj) // -NSPanel
     @objc("window") fn window(v: Obj) -> Option<Obj> // -NSStatusBarButton
     @objc("screen") fn screen(w: Obj) -> Option<Obj> // -NSPanel
     @objc_class("NSScreen") fn screen_class() -> Obj
@@ -195,10 +197,18 @@ pub shareable extern service Mac {
     @objc("contentView") fn content(w: Obj) -> Obj // -NSPanel
     @objc("addSubview:") fn add_view(v: Obj, child: Obj) // -NSView
     @objc("removeFromSuperview") fn remove_view(v: Obj) // -NSView
-    @objc("setAutoresizingMask:") fn set_stretch(v: Obj, mask: u64) // -NSView
+    @objc("setAutoresizingMask:") fn set_stretch(v: Obj, mask: u64) // -NSView -CALayer
     @objc("setLayer:") fn set_layer(v: Obj, layer: Obj) // -NSView
     @objc_class("CATransaction") fn transaction_class() -> Obj
-    @objc("flush") fn flush(cls: Obj) // +CATransaction
+    @objc("begin") fn begin_change(cls: Obj) // +CATransaction
+    @objc("commit") fn commit_change(cls: Obj) // +CATransaction
+    @objc("setAnimationDuration:") fn set_duration(cls: Obj, seconds: f64) // +CATransaction
+    @objc_class("CALayer") fn layer_class() -> Obj
+    @objc("addSublayer:") fn add_layer(l: Obj, child: Obj) // -CALayer
+    @objc("setOpacity:") fn set_opacity(l: Obj, opacity: f32) // -CALayer
+    @objc("CGColor") fn cg_color(c: Obj) -> Obj // -NSColor
+    @objc("setAlphaValue:") fn set_alpha(w: Obj, alpha: f64) // -NSPanel
+    @objc("setIgnoresMouseEvents:") fn ignore_mouse(w: Obj, on: bool) // -NSPanel
     @objc("setWantsLayer:") fn wants_layer(v: Obj, on: bool) // -NSView
     @objc_class("NSImageView") fn image_view_class() -> Obj
     @objc("imageViewWithImage:") fn image_view(cls: Obj, image: Obj) -> Obj // +NSImageView
@@ -275,7 +285,25 @@ pub shareable extern service Mac {
     @objc("URLWithString:") fn url(cls: Obj, text: Obj) -> Obj // +NSURL
     @objc("openURL:") fn open_url(w: Obj, url: Obj) -> bool // -NSWorkspace
 
-    // measuring, for the test mode
+    // measuring and clicking, for the test mode
+    @objc("retainCount") fn holders(o: Obj) -> u64 // -NSObject
+    @objc("target") fn target(o: Obj) -> Option<Obj> // -NSStatusBarButton
+    @objc("windowNumber") fn window_number(w: Obj) -> i64 // -NSWindow
+    @objc("mouseEventWithType:location:modifierFlags:timestamp:windowNumber:context:eventNumber:clickCount:pressure:") fn mouse(cls: Obj, kind: u64, move at: Point, flags: u64, time: f64, window: i64, context: u64, number: i64, clicks: i64, pressure: f32) -> Obj // +NSEvent
+    @objc("postEvent:atStart:") fn post(app: Obj, event: Obj, first: bool) // -NSApplication
+    @objc("windowDidResignKey:") fn pretend_leave(o: Obj, note: Obj) // -BirrorDelegate
+    fn cmio(object: u32, @ptr what: [u32], qualifier: u32, with: u64, size: u32, mut used: u32, into: u64) -> i32 = "CMIOObjectGetPropertyData"
+    @objc("formats") fn formats(d: Obj) -> Obj // -AVCaptureDevice
+    @objc("formatDescription") fn description_of(f: Obj) -> Obj // -AVCaptureDeviceFormat
+    fn dimensions(d: Obj) -> u64 = "CMVideoFormatDescriptionGetDimensions"
+    fn pixel_kind(d: Obj) -> u32 = "CMFormatDescriptionGetMediaSubType"
+    @objc("isPortraitEffectSupported") fn has_portrait(f: Obj) -> bool // -AVCaptureDeviceFormat
+    @objc("isStudioLightSupported") fn has_light(f: Obj) -> bool // -AVCaptureDeviceFormat
+    @objc("isCenterStageSupported") fn has_stage(f: Obj) -> bool // -AVCaptureDeviceFormat
+    @objc("reactionEffectsSupported") fn has_reactions(f: Obj) -> bool // -AVCaptureDeviceFormat
+    @objc("lockForConfiguration:") fn lock_device(d: Obj, error: u64) -> bool // -AVCaptureDevice
+    @objc("unlockForConfiguration") fn unlock_device(d: Obj) // -AVCaptureDevice
+    @objc("setActiveFormat:") fn set_format(d: Obj, f: Obj) // -AVCaptureDevice
     @objc("setTitle:") fn set_title(o: Obj, title: Obj) // -NSStatusBarButton
     fn pid() -> i32 = "getpid"
     fn usage(pid: i32, version: i32, into: u64) -> i32 = "proc_pid_rusage"

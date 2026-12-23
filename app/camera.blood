@@ -20,6 +20,12 @@ pub fn build_camera() needs { Mac, std.Unsafe } {
     let layer = Mac.init_preview(Mac.alloc(Mac.class(c"AVCaptureVideoPreviewLayer")), session)
     Mac.set_gravity(layer, constant(c"AVLayerVideoGravityResizeAspectFill"))
     keep(PREVIEW, layer.raw)
+    let cover = Mac.new(Mac.layer_class())
+    Mac.set_background(cover, Mac.cg_color(dark()))
+    Mac.set_stretch(cover, 2 | 16)
+    Mac.add_layer(layer, cover)
+    keep(COVER, cover.raw)
+    Mac.follow(layer, me(), text(c"previewing"), 0, 0)
     if !is(QUEUE) { keep(QUEUE, Mac.new_queue(c"dev.birror.camera", Mac.queue_kind(0, 0x21, 0)).raw) }
     let center = Mac.center(Mac.center_class())
     Mac.observe(center, me(), Mac.sel(c"unplugged:"), .Some(constant(c"AVCaptureDeviceWasDisconnectedNotification")), .None)
@@ -68,6 +74,29 @@ priv fn load_camera(session: Obj) -> bool needs { Mac, std.Unsafe } {
     true
 }
 
+priv fn runs(session: Obj) -> bool needs { Mac, std.Unsafe } { if is(TESTING) { is(RUNS) } else { Mac.running(session) } }
+
+/// Camera, size and mirroring. False if there is no camera.
+priv fn set_up(session: Obj) -> bool needs { Mac, std.Unsafe } {
+    keep(DIRTY, 0)
+    Mac.begin(session)
+    let ready = load_camera(session)
+    if ready {
+        let small = constant(c"AVCaptureSessionPreset1280x720")
+        let preset = if !is(LARGE) && Mac.can_preset(session, small) { small } else { constant(c"AVCaptureSessionPresetHigh") }
+        if !Mac.same(Mac.preset(session), preset) { Mac.set_preset(session, preset) }
+        if Mac.connection(thing(PREVIEW)) is .Some(line) {
+            if Mac.can_mirror(line) {
+                Mac.auto_mirror(line, false)
+                Mac.set_mirrored(line, !setting(c"unmirrored"))
+            }
+        }
+    }
+    Mac.commit(session)
+    ready
+}
+
+/// Brings the session to what is wanted. When everything was set up before, a click only starts it.
 @c_fn("birror_camera_job")
 pub fn camera_job(_data: u64) {
     provide { std.Unsafe, Mac } {
@@ -75,46 +104,23 @@ pub fn camera_job(_data: u64) {
         let pool = Mac.pool_push()
         defer Mac.pool_pop(pool)
         let session = thing(SESSION)
-        if !is(WANTED) && Mac.running(session) { Mac.stop(session) }
-        Mac.begin(session)
-        let ready = load_camera(session)
-        if ready {
-            let small = constant(c"AVCaptureSessionPreset1280x720")
-            let preset = if !is(LARGE) && Mac.can_preset(session, small) { small } else { constant(c"AVCaptureSessionPresetHigh") }
-            if !Mac.same(Mac.preset(session), preset) { Mac.set_preset(session, preset) }
-            if Mac.connection(thing(PREVIEW)) is .Some(line) {
-                if Mac.can_mirror(line) {
-                    Mac.auto_mirror(line, false)
-                    Mac.set_mirrored(line, !setting(c"unmirrored"))
-                }
-            }
+        if !is(WANTED) && runs(session) {
+            if !is(TESTING) { Mac.stop(session) }
+            keep(RUNS, 0)
         }
-        Mac.commit(session)
-        if ready && is(WANTED) && !Mac.running(session) { Mac.start(session) }
+        let fits = is(DEVICE) && !is(DIRTY) && !is(RECHOOSE) && Mac.connected(thing(DEVICE))
+        let ready = fits || set_up(session)
+        if ready && is(WANTED) && !runs(session) {
+            keep(START_AT, std.perf.now_ns())
+            if !is(TESTING) { Mac.start(session) }
+            keep(RUNS, 1)
+            keep(RUNS_AT, std.perf.now_ns())
+        }
         let trouble = if ready { 0 } else { NO_CAMERA }
         if is(WANTED) && trouble != word(TROUBLE) {
             keep(TROUBLE, trouble)
             Mac.on_main(me(), Mac.sel(c"trouble:"), me(), false)
         }
-    }
-}
-
-/// Lets go of everything `build_camera` and the job made. The camera is off by now, or goes off here.
-@c_fn("birror_drop_camera")
-pub fn drop_camera(_data: u64) {
-    provide { std.Unsafe, Mac } {
-        let pool = Mac.pool_push()
-        defer Mac.pool_pop(pool)
-        let session = thing(SESSION)
-        if Mac.running(session) { Mac.stop(session) }
-        if is(INPUT) {
-            Mac.remove_input(session, thing(INPUT))
-            Mac.release(thing(INPUT))
-            Mac.release(thing(DEVICE))
-        }
-        Mac.release(thing(PREVIEW))
-        Mac.release(session)
-        for i in [INPUT, DEVICE, PREVIEW, SESSION] { keep(i, 0) }
     }
 }
 
@@ -133,11 +139,21 @@ pub fn failed(_me: Obj, _cmd: Obj, _note: Obj) {
     }
 }
 
-/// A camera was unplugged. If the mirror is open it goes on with what is there.
+/// A camera was unplugged. Goes on with what is there, or gets that ready for the next click.
 @c_fn("birror_unplugged")
 pub fn unplugged(_me: Obj, _cmd: Obj, _note: Obj) {
     provide { std.Unsafe, Mac } {
-        if is(WANTED) { update_camera() }
+        update_camera()
+    }
+}
+
+/// macOS shows the first picture, or stopped showing any.
+@c_fn("birror_changed")
+pub fn changed(_me: Obj, _cmd: Obj, _key: Option<Obj>, _of: Option<Obj>, _change: Option<Obj>, _context: u64) {
+    provide { std.Unsafe, Mac } {
+        if !Mac.previewing(thing(PREVIEW)) { return }
+        keep(PICTURE_AT, std.perf.now_ns())
+        Mac.on_main(me(), Mac.sel(c"picture:"), me(), false)
     }
 }
 

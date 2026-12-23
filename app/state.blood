@@ -34,7 +34,8 @@ pub const NOTICE: u64 = 18
 pub const HOTKEY: u64 = 19
 pub const RECORDER: u64 = 20
 pub const RECORDER_LABEL: u64 = 21
-/// Set by the test mode: a shortcut is counted and opens nothing.
+/// Set by the test mode: a shortcut is counted and opens nothing, the window stays invisible, and the
+/// camera is only pretended to run.
 pub const TESTING: u64 = 22
 pub const PRESSES: u64 = 23
 /// The session gave up once since the mirror was opened.
@@ -43,7 +44,20 @@ pub const RETRIED: u64 = 24
 pub const PANEL_CLASS: u64 = 25
 /// Listening for the shortcut has begun.
 pub const LISTENING: u64 = 26
-pub const WORDS: u64 = 27
+/// The session has to be set up again before it can start.
+pub const DIRTY: u64 = 27
+/// Dark until the first picture arrives.
+pub const COVER: u64 = 28
+/// Why the last click did nothing: 0 it did something, 1 it closed the mirror already, 2 macOS still asks
+/// for the permission.
+pub const IGNORED: u64 = 29
+/// The camera runs, as the camera queue left it.
+pub const RUNS: u64 = 30
+/// When the camera was told to start, when it ran, and when the first picture was there, in nanoseconds.
+pub const START_AT: u64 = 31
+pub const RUNS_AT: u64 = 32
+pub const PICTURE_AT: u64 = 33
+pub const WORDS: u64 = 34
 
 /// `TROUBLE`: nothing, no camera, no permission.
 pub const NO_CAMERA: u64 = 1

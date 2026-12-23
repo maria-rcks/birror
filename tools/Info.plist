@@ -12,6 +12,7 @@
 	<key>LSUIElement</key><true/>
 	<key>NSHighResolutionCapable</key><true/>
 	<key>NSCameraUsageDescription</key><string>The camera shows you yourself, and nothing is saved or sent.</string>
+	<key>NSCameraReactionEffectGesturesEnabledDefault</key><false/>
 	<key>NSCameraUseContinuityCameraDeviceType</key><true/>
 </dict>
 </plist>

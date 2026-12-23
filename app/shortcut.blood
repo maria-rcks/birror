@@ -119,7 +119,6 @@ pub fn open_recorder() needs { Mac, std.Unsafe } {
         keep(RECORDER, panel.raw)
         keep(RECORDER_LABEL, label.raw)
     }
-    if !is(OPEN) { drop_later(READY) }
     let now = Mac.get_text(Mac.defaults(Mac.defaults_class()), text(c"shortcut"))
     Mac.set_label(thing(RECORDER_LABEL), if now is .Some(keys) { keys } else { text(c"Type a shortcut") })
     let panel = thing(RECORDER)
