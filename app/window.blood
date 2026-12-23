@@ -1,0 +1,263 @@
+/// The mirror itself: one panel, built before it is needed. It hangs from the icon until it is pulled
+/// off, and never makes birror the active app.
+namespace birror
+
+const TITLED: u64 = 1
+const RESIZABLE: u64 = 8
+const QUIET: u64 = 128
+const FULL_CONTENT: u64 = 32768
+const EVERY_SPACE: u64 = 1
+const THIS_SPACE: u64 = 2
+const OVER_FULL_SCREEN: u64 = 256
+const GAP: f64 = 6.0
+/// Farther than this from its place under the icon, the mirror counts as pulled off.
+const PULL: f64 = 24.0
+/// Mouse buttons going down.
+const CLICKS: u64 = 2 | 8 | 33554432
+
+/// A dark panel without title or buttons, hidden, that takes keys and leaves the app in front alone.
+pub fn new_panel(cls: Obj, w: f64, h: f64, style: u64) -> Obj needs { Mac, std.Unsafe } {
+    let panel = Mac.init_window(Mac.alloc(cls), Rect { x: 0.0, y: 0.0, w, h }, TITLED | QUIET | FULL_CONTENT | style, 2, true)
+    Mac.set_release(panel, false)
+    Mac.clear_titlebar(panel, true)
+    Mac.set_title_visibility(panel, 1)
+    for b in 0u64..3 {
+        if Mac.window_button(panel, b) is .Some(button) { Mac.set_hidden(button, true) }
+    }
+    Mac.drag_anywhere(panel, true)
+    Mac.set_hides(panel, false)
+    Mac.set_animation(panel, 2)
+    Mac.set_appearance(panel, Mac.appearance(Mac.appearance_class(), Mac.dark_name().read()))
+    panel
+}
+
+pub fn build_window(cls: Obj) needs { Mac, std.Unsafe } {
+    let panel = new_panel(cls, 640.0, 360.0, RESIZABLE)
+    Mac.set_min_size(panel, Size { w: 200.0, h: 150.0 })
+    Mac.set_background(panel, Mac.rgba(Mac.color_class(), 0.07, 0.07, 0.08, 1.0))
+    let content = Mac.content(panel)
+    let picture = Mac.init_view(Mac.alloc(Mac.view_class()), Rect { x: 0.0, y: 0.0, w: 640.0, h: 360.0 })
+    Mac.set_layer(picture, thing(PREVIEW))
+    Mac.wants_layer(picture, true)
+    Mac.set_stretch(picture, 2 | 16)
+    Mac.add_view(content, picture)
+    Mac.release(picture)
+    let _ = Mac.load_frame(panel, text(c"mirror"))
+    keep(FREE, flag(setting(c"free")))
+    keep(PANEL, panel.raw)
+    Mac.set_delegate(panel, me())
+}
+
+priv fn least(a: f64, b: f64) -> f64 { if a < b { a } else { b } }
+priv fn most(a: f64, b: f64) -> f64 { if a > b { a } else { b } }
+
+/// Where a window of this size hangs from an icon at `icon`, on a screen whose free part is `room`.
+pub fn below(icon: Rect, room: Rect, w: f64, h: f64) -> Rect {
+    let wide = least(w, room.w - 2.0 * GAP)
+    let high = least(h, room.h - 2.0 * GAP)
+    let x = most(room.x + GAP, least(icon.x + icon.w / 2.0 - wide / 2.0, room.x + room.w - wide - GAP))
+    Rect { x, y: least(icon.y, room.y + room.h) - GAP - high, w: wide, h: high }
+}
+
+pub fn pulled(at: Rect, home: Rect) -> bool {
+    let dx = at.x + at.w / 2.0 - home.x - home.w / 2.0
+    let dy = at.y + at.h - home.y - home.h
+    dx * dx + dy * dy > PULL * PULL
+}
+
+/// The main screen without menu bar and Dock.
+pub fn main_room() -> Rect needs { Mac } {
+    if Mac.main_screen(Mac.screen_class()) is .Some(screen) { Mac.visible_frame(screen) } else { Rect { x: 0.0, y: 0.0, w: 1280.0, h: 800.0 } }
+}
+
+priv fn home() -> Rect needs { Mac, std.Unsafe } {
+    let size = Mac.frame(thing(PANEL))
+    let main = main_room()
+    let .Some(icon) = Mac.window(Mac.button(thing(ITEM))) else { return below(Rect { x: main.w, y: main.y + main.h, w: 0.0, h: 0.0 }, main, size.w, size.h) }
+    let room = if Mac.screen(icon) is .Some(screen) { Mac.visible_frame(screen) } else { main }
+    below(Mac.frame(icon), room, size.w, size.h)
+}
+
+priv fn go_home() needs { Mac, std.Unsafe } {
+    keep(PLACING, 1)
+    Mac.set_window_frame(thing(PANEL), home(), true)
+    keep(PLACING, 0)
+}
+
+priv fn stop_watching() needs { Mac, std.Unsafe } {
+    if !is(WATCH) { return }
+    Mac.unwatch(Mac.event_class(), thing(WATCH))
+    Mac.release(thing(WATCH))
+    keep(WATCH, 0)
+}
+
+/// Level, spaces and the watch for clicks elsewhere, for where the mirror is now.
+priv fn settle() needs { Mac, std.Unsafe, objc.BlockRuntime } {
+    let panel = thing(PANEL)
+    let on_top = !is(FREE) || !setting(c"behind")
+    Mac.set_level(panel, if !is(FREE) { 25 } else if on_top { 3 } else { 0 })
+    Mac.set_behavior(panel, OVER_FULL_SCREEN | if on_top { EVERY_SPACE } else { THIS_SPACE })
+    if is(FREE) || !is(OPEN) { stop_watching(); return }
+    if is(WATCH) { return }
+    let block = Mac.event_block() { _event => leave() }
+    if Mac.watch(Mac.event_class(), CLICKS, block) is .Some(watch) { keep(WATCH, Mac.retain(watch).raw) }
+    objc.block_release(move block)
+}
+
+/// More than 1280 pixels across need the camera's full picture.
+priv fn measure_picture() needs { Mac, std.Unsafe } {
+    let panel = thing(PANEL)
+    keep(LARGE, flag(Mac.frame(panel).w * Mac.scale(panel) > 1280.0))
+}
+
+pub fn open_mirror() needs { Mac, std.Unsafe, objc.BlockRuntime } {
+    if is(OPEN) { return }
+    let panel = thing(PANEL)
+    if is(FREE) {
+        keep(PLACING, 1)
+        let _ = Mac.load_frame(panel, text(c"mirror"))
+        keep(PLACING, 0)
+    } else { go_home() }
+    keep(OPEN, 1)
+    keep(RETRIED, 0)
+    measure_picture()
+    if is(ALLOWED) { want_camera(true) } else { keep(TROUBLE, NOT_ALLOWED) }
+    settle()
+    show_trouble()
+    Mac.show(panel, .None)
+    Mac.show_anyway(panel)
+    Mac.set_tint(Mac.button(thing(ITEM)), .Some(Mac.rgba(Mac.color_class(), 229.0 / 255.0, 23.0 / 255.0, 50.0 / 255.0, 1.0)))
+}
+
+pub fn close_mirror() needs { Mac, std.Unsafe } {
+    if !is(OPEN) { return }
+    let panel = thing(PANEL)
+    keep(OPEN, 0)
+    Mac.hide(panel, .None)
+    want_camera(false)
+    stop_watching()
+    Mac.set_tint(Mac.button(thing(ITEM)), .None)
+    Mac.save_frame(panel, text(c"mirror"))
+    set_setting(c"free", is(FREE))
+}
+
+/// A click elsewhere. The same click may also be on the icon, which must not open the mirror again.
+priv fn leave() needs { Mac, std.Unsafe } {
+    if is(FREE) || !is(OPEN) { return }
+    close_mirror()
+    keep(LEFT_AT, std.perf.now_ns())
+}
+
+/// The mirror was closed by this very click.
+pub fn just_left() -> bool needs { Mac, std.Unsafe } { std.perf.now_ns() < word(LEFT_AT) + 250_000_000 }
+
+pub fn put_back() needs { Mac, std.Unsafe, objc.BlockRuntime } {
+    keep(FREE, 0)
+    set_setting(c"free", false)
+    if is(OPEN) { go_home() }
+    settle()
+}
+
+pub fn toggle_on_top() needs { Mac, std.Unsafe, objc.BlockRuntime } {
+    set_setting(c"behind", !setting(c"behind"))
+    settle()
+}
+
+/// A sign in place of the picture if there is no camera or no permission, nothing otherwise.
+priv fn show_trouble() needs { Mac, std.Unsafe } {
+    if is(NOTICE) {
+        Mac.remove_view(thing(NOTICE))
+        Mac.release(thing(NOTICE))
+        keep(NOTICE, 0)
+    }
+    if !is(TROUBLE) { return }
+    let size = Mac.frame(thing(PANEL))
+    let notice = Mac.init_view(Mac.alloc(Mac.view_class()), Rect { x: size.w / 2.0 - 100.0, y: size.h / 2.0 - 60.0, w: 200.0, h: 120.0 })
+    Mac.set_stretch(notice, 1 | 4 | 8 | 32)
+    if Mac.symbol(Mac.image_class(), text(c"video.slash"), text(c"No camera")) is .Some(image) {
+        let sign = Mac.image_view(Mac.image_view_class(), image)
+        Mac.set_symbol_size(sign, Mac.symbol_size(Mac.symbol_config_class(), 34.0, 0.0))
+        Mac.set_frame(sign, Rect { x: 0.0, y: 50.0, w: 200.0, h: 60.0 })
+        Mac.add_view(notice, sign)
+    }
+    if word(TROUBLE) == NOT_ALLOWED {
+        let button = Mac.new_button(Mac.button_class(), text(c"Allow Camera…"), me(), Mac.sel(c"act:"))
+        Mac.set_tag(button, ALLOW)
+        Mac.set_frame(button, Rect { x: 30.0, y: 8.0, w: 140.0, h: 32.0 })
+        Mac.add_view(notice, button)
+    }
+    Mac.add_view(Mac.content(thing(PANEL)), notice)
+    keep(NOTICE, notice.raw)
+}
+
+@c_fn("birror_trouble")
+pub fn on_trouble(_me: Obj, _cmd: Obj, _arg: Obj) {
+    provide { std.Unsafe, Mac } { if is(OPEN) { show_trouble() } }
+}
+
+@c_fn("birror_moved")
+pub fn on_moved(_me: Obj, _cmd: Obj, _note: Obj) {
+    provide { std.Unsafe, Mac, objc.BlockSys, objc.DarwinBlockRuntime } {
+        if is(PLACING) || !is(OPEN) || Mac.resizing(thing(PANEL)) { return }
+        let free = flag(pulled(Mac.frame(thing(PANEL)), home()))
+        if free == word(FREE) { return }
+        keep(FREE, free)
+        settle()
+    }
+}
+
+@c_fn("birror_resized")
+pub fn on_resized(_me: Obj, _cmd: Obj, _note: Obj) {
+    provide { std.Unsafe, Mac } {
+        if !is(FREE) { go_home() }
+        measure_picture()
+        if is(WANTED) { update_camera() }
+    }
+}
+
+@c_fn("birror_left")
+pub fn on_left(_me: Obj, _cmd: Obj, _note: Obj) {
+    provide { std.Unsafe, Mac } { leave() }
+}
+
+/// Covered by other windows, on another space or behind the lock screen: nobody sees the picture, so
+/// the camera is off until somebody does.
+@c_fn("birror_covered")
+pub fn on_covered(_me: Obj, _cmd: Obj, _note: Obj) {
+    provide { std.Unsafe, Mac } {
+        if !is(OPEN) || !is(ALLOWED) { return }
+        let seen = (Mac.occlusion(thing(PANEL)) & 2) != 0
+        if seen != is(WANTED) { want_camera(seen) }
+    }
+}
+
+@c_fn("birror_key")
+pub fn on_key(this: Obj, _cmd: Obj, event: Obj) {
+    provide { std.Unsafe, Mac } {
+        if this.raw == word(RECORDER) { record(event) } else if Mac.key_code(event) == ESCAPE { close_mirror() }
+    }
+}
+
+@c_fn("birror_cancel")
+pub fn on_cancel(this: Obj, _cmd: Obj, _sender: Option<Obj>) {
+    provide { std.Unsafe, Mac } {
+        if this.raw == word(RECORDER) { Mac.hide(this, .None) } else { close_mirror() }
+    }
+}
+
+/// Keys with Command come here first.
+@c_fn("birror_combination")
+pub fn on_combination(this: Obj, _cmd: Obj, event: Obj) -> bool {
+    provide { std.Unsafe, Mac } {
+        if this.raw != word(RECORDER) { return false }
+        record(event)
+        true
+    }
+}
+
+@c_fn("birror_right_click")
+pub fn on_right_click(this: Obj, _cmd: Obj, event: Obj) {
+    provide { std.Unsafe, Mac } {
+        if this.raw == word(PANEL) { Mac.pop_up_at_event(Mac.menu_class(), build_menu(), event, Mac.content(this)) }
+    }
+}
