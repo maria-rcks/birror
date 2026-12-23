@@ -1,0 +1,100 @@
+/// Clicks on the real icon, through its button and as mouse events that macOS delivers to its window. The
+/// window opens invisible and without the keyboard, and the camera is only pretended to run.
+namespace birror
+
+/// What a click would find, for when one does nothing.
+priv fn explain() needs { std.sys.Stdio, Mac, std.Unsafe } {
+    let button = Mac.button(thing(ITEM))
+    let target = if Mac.target(button) is .Some(t) { if Mac.same(t, me()) { "birror" } else { "somebody else" } } else { "nobody" }
+    std.sys.Stdio.eprintln("      button: target $target, tag ${Mac.tag(button)}; birror: held ${Mac.holders(me())} times, open ${word(OPEN)}, asking ${word(ASKING)}, last left ${word(LEFT_AT)}, now ${std.perf.now_ns()}")
+    if Mac.current_event(Mac.app(Mac.app_class())) is .Some(e) { std.sys.Stdio.eprintln("      current event: kind ${Mac.kind(e)}") }
+}
+
+priv fn expect(open: bool, what: str) -> u64 needs { std.sys.Stdio, Mac, std.Unsafe } {
+    let shown = is(PANEL) && Mac.is_visible(thing(PANEL))
+    let good = is(OPEN) == open && shown == open
+    let failed = say(good, "$what: ${if shown { "open" } else { "closed" }}")
+    if !good { explain() }
+    failed
+}
+
+priv fn press() needs { Mac, std.Unsafe } {
+    Mac.click(Mac.button(thing(ITEM)), .None)
+    pump(0.05, false)
+}
+
+/// A click of the mouse as macOS hands it to the icon's window. The pointer stays where it is.
+priv fn press_mouse() needs { Mac, std.Unsafe } {
+    let app = Mac.app(Mac.app_class())
+    let .Some(window) = Mac.window(Mac.button(thing(ITEM))) else { return }
+    let size = Mac.frame(window)
+    let time = std.perf.now_ns().to_f64() / 1.0e9
+    let number = Mac.window_number(window)
+    let up = Mac.mouse(Mac.event_class(), 2, Point { x: size.w / 2.0, y: size.h / 2.0 }, 0, time + 0.05, number, 0, 1, 1, 0.0)
+    let down = Mac.mouse(Mac.event_class(), 1, Point { x: size.w / 2.0, y: size.h / 2.0 }, 0, time, number, 0, 1, 1, 1.0)
+    Mac.post(app, up, true)
+    Mac.post(app, down, true)
+    pump(0.15, false)
+}
+
+pub fn click_proof() -> u64 needs { std.sys.Stdio, Mac, std.Unsafe } {
+    keep(TESTING, 1)
+    keep(ALLOWED, 1)
+    let pool = Mac.pool_push()
+    let held = Mac.holders(me())
+    // The first opening comes from the permission's answer, as for everybody.
+    if !is(SESSION) { build_camera() }
+    keep(ASKING, 1)
+    Mac.on_main(me(), Mac.sel(c"asked:"), me(), false)
+    pump(0.3, false)
+    let failed: u64 = 0
+    if is(OPEN) { failed += expect(true, "allowed for the first time") } else { std.sys.Stdio.eprintln("skip  no camera permission here"); keep(ALLOWED, 1) }
+    if is(OPEN) { press(); failed += expect(false, "click") }
+    for round in 1u64..=3 {
+        press()
+        failed += expect(true, "round $round, click")
+        Mac.pretend_leave(me(), me())
+        failed += expect(false, "click elsewhere")
+        Mac.click(Mac.button(thing(ITEM)), .None)
+        failed += expect(false, "the same click on the icon")
+        pump(0.3, false)
+        press()
+        failed += expect(true, "click after that")
+        press()
+        failed += expect(false, "click")
+        // What happens a minute after closing, in versions that let go of the window.
+        if Mac.responds(me(), Mac.sel(c"drop:")) {
+            Mac.after(me(), Mac.sel(c"drop:"), me(), 0.0)
+            pump(0.3, false)
+            failed += say(!is(PANEL), "window let go")
+        }
+        press()
+        failed += expect(true, "click much later")
+        press()
+        failed += expect(false, "click")
+        press_mouse()
+        failed += expect(true, "mouse")
+        press_mouse()
+        failed += expect(false, "mouse")
+        pump(0.3, false)
+    }
+    failed += say(Mac.holders(me()) == held, "held as often as before: $held and ${Mac.holders(me())}")
+    Mac.pool_pop(pool)
+    keep(TESTING, 0)
+    failed
+}
+
+/// Only the clicks, about 7 seconds. Also built into older versions, to see which of them fail.
+pub fn prove_clicks() -> u8 needs { std.sys.Stdio, Mac, std.Unsafe } {
+    let app = Mac.app(Mac.app_class())
+    let pool = Mac.pool_push()
+    build_delegate()
+    let _ = Mac.set_policy(app, 1)
+    Mac.finish_launching(app)
+    build_icon(true)
+    Mac.pool_pop(pool)
+    pump(1.0, false)
+    let failed = click_proof()
+    std.sys.Stdio.eprintln("RESULT: ${if failed == 0 { "all good" } else { "$failed failed" }}")
+    failed.to_u8()
+}

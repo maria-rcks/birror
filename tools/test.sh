@@ -1,11 +1,11 @@
 #!/bin/bash
-# All quiet tests at the same time, about 16 seconds, printed one after another: no window, no focus,
+# All quiet tests at the same time, about 18 seconds, printed one after another: no window, no focus,
 # camera off. Three icons are in the menu bar meanwhile. They come at the start and go at the end,
 # because an icon that leaves makes macOS arrange the others again, which would count as work.
 cd "$(dirname "$0")"
 w=$(mktemp -d); trap 'rm -rf "$w"' EXIT
-./run.sh --test --stay 15 > "$w/1" 2>&1 & a=$!
-./run.sh --plain --stay 15 > "$w/2" 2>&1 & b=$!
+./run.sh --test --stay 17 > "$w/1" 2>&1 & a=$!
+./run.sh --plain --stay 17 > "$w/2" 2>&1 & b=$!
 ./idle.sh > "$w/3" 2>&1 & c=$!
 bad=0
 wait $a || bad=1; echo "== birror-test --test"; cat "$w/1"

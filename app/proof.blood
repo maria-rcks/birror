@@ -1,14 +1,14 @@
 /// What birror proves about itself on a real Mac. A program of its own, so that the app carries no tests.
-///   --test    opens no window, takes no focus, leaves the camera off; about 11 seconds
-///   --plain   the same quiet start with a letter instead of the icon's picture; about 5 seconds
-///   --show    opens the mirror ten times with the camera and measures it; about 25 seconds
+///   --test       takes no focus, shows no window, leaves the camera off; about 13 seconds
+///   --plain      the same quiet start with a letter instead of the icon's picture; about 5 seconds
+///   --show       opens the mirror ten times with the camera and measures it; about 25 seconds
+///   --formats    starts the camera with each of its formats and measures that; about 30 seconds
 namespace birror
 
 const MEGABYTE: u64 = 1_048_576
-/// Allowed while waiting: before the mirror was opened for the first time, and after it. What macOS loads
-/// for the first opening stays, because a program can't unload Apple's frameworks.
+/// Allowed while waiting without the camera permission. With it, everything is ready for the click, and
+/// how much that needs is macOS's business.
 const FRESH: u64 = 12
-const USED: u64 = 16
 
 priv fn say(ok: bool, what: str) -> u64 needs { std.sys.Stdio } {
     std.sys.Stdio.eprintln("${if ok { "ok  " } else { "FAIL" }}  $what")
@@ -38,7 +38,7 @@ priv fn pump(seconds: f64, picture: bool) needs { Mac, std.Unsafe } {
         let until = Mac.soon(Mac.date_class(), if picture { 0.002 } else { left })
         let e = Mac.next_event(app, std.u64.MAX, until, text(c"kCFRunLoopDefaultMode"), true)
         if e is .Some(event) { Mac.send(app, event) }
-        if picture && Mac.previewing(thing(PREVIEW)) { break }
+        if picture && is(PICTURE_AT) { break }
     }
     Mac.pool_pop(pool)
 }
@@ -56,13 +56,14 @@ priv fn pass(name: str, seconds: f64, into: u64) needs { std.sys.Stdio, Mac, std
 /// Milliseconds since `from`.
 priv fn since(from: u64) -> str { tenths(std.perf.now_ns() - from, 1_000_000) }
 
-/// Waits without doing anything and reports what that cost. At most `limit` megabytes are allowed.
+/// Waits without doing anything and reports what that cost. A `limit` in megabytes, or 0 for none.
 priv fn rest(into: u64, seconds: f64, limit: u64) -> u64 needs { std.sys.Stdio, Mac, std.Unsafe } {
     let a = used(into)
     pump(seconds, false)
     let b = used(into)
     std.sys.Stdio.eprintln("      waiting ${(b.at - a.at) / 1_000_000} ms: ${(b.cpu - a.cpu) / 1000} us of processor time, ${b.wakeups - a.wakeups} wakeups (one is the test's own)")
-    say(b.memory <= limit * MEGABYTE, "${tenths(b.memory, MEGABYTE)} MB while waiting, $limit allowed") + say(b.cpu - a.cpu < 2_000_000, "no work while waiting")
+    let fits = limit == 0 || b.memory <= limit * MEGABYTE
+    say(fits, "${tenths(b.memory, MEGABYTE)} MB while waiting${if limit > 0 { ", $limit allowed" } else { "" }}") + say(b.cpu - a.cpu < 2_000_000, "no work while waiting")
 }
 
 /// The tenth opening may not need more than the first ones. Half a megabyte is how much macOS varies by itself.
@@ -72,72 +73,55 @@ priv fn steady(early: u64, late: u64) -> u64 needs { std.sys.Stdio } {
 
 priv fn answers(o: Obj, name: std.ffi.CStr) -> bool needs { Mac } { Mac.responds(o, Mac.sel(name)) }
 
-/// Ten times what a first click has to build and what is let go later, all hidden. The first two in detail.
-priv fn build_proof(into: u64) -> u64 needs { std.sys.Stdio, Mac, std.Unsafe } {
-    for round in 1u64..=2 {
-        let pool = Mac.pool_push()
-        let a = std.perf.now_ns()
-        load_framework()
-        let loaded = since(a)
-        step("loading AVFoundation, round $round", into)
-        let b = std.perf.now_ns()
-        build_camera()
-        let session = since(b)
-        step("the empty session", into)
-        let c = std.perf.now_ns()
-        let status = check_permission()
-        let asked = since(c)
-        step("asking for the permission's state, $status (0 not asked, 2 refused, 3 given)", into)
-        let d = std.perf.now_ns()
-        build_window()
-        let window = since(d)
-        step("the window", into)
-        std.sys.Stdio.eprintln("      round $round of a first click: AVFoundation $loaded ms, session $session ms, permission $asked ms, window $window ms")
-        if status == 3 {
-            let e = std.perf.now_ns()
-            Mac.now_wait(thing(QUEUE), 0, Mac.at_camera_job())
-            std.sys.Stdio.eprintln("      loading the camera, still off: ${since(e)} ms")
-            step("loading the camera", into)
-        }
-        Mac.pool_pop(pool)
-        pass("a moment with the hidden window", 0.3, into)
-        Mac.after(me(), Mac.sel(c"drop:"), me(), 0.0)
-        pump(0.3, false)
-        if is(PANEL) || is(SESSION) { return say(false, "window and session let go") }
-        step("letting go again", into)
+/// How many cameras run now, for whichever app. Their light is on exactly then.
+priv fn lit() -> u64 needs { Mac, std.Unsafe } {
+    let global: u32 = 0x676c_6f62
+    let used: u32 = 0
+    let ids = Mac.calloc(64, 4)
+    // 'dev#', the list of all devices, then 'gone' for each: is it running somewhere?
+    if Mac.cmio(1, [0x6465_7623, global, 0], 0, 0, 256, mut used, ids) != 0 { return 0 }
+    let on: u64 = 0
+    let answer = Mac.calloc(1, 8)
+    for i in 0..used.to_u64() / 4 {
+        let got: u32 = 0
+        std.ffi.MutPtr.from_raw<u32>(answer).write(0)
+        let device = std.ffi.Ptr.from_raw<u32>(ids).read_at(i)
+        if Mac.cmio(device, [0x676f_6e65, global, 0], 0, 0, 4, mut got, answer) == 0 && std.ffi.Ptr.from_raw<u32>(answer).read() != 0 { on += 1 }
     }
-    let early: u64 = 0
-    for round in 3u64..=10 {
-        let pool = Mac.pool_push()
-        build_camera()
-        let _ = check_permission()
-        build_window()
-        Mac.pool_pop(pool)
-        pump(0.05, false)
-        Mac.after(me(), Mac.sel(c"drop:"), me(), 0.0)
-        pump(0.1, false)
-        if round == 3 { early = used(into).memory }
-    }
-    let failed = steady(early, used(into).memory)
-    // For the checks that need a window.
-    build_camera()
-    let _ = check_permission()
+    on
+}
+
+/// What birror gets ready after the start, how long it takes, and that no light goes on.
+priv fn ready_proof(into: u64) -> u64 needs { std.sys.Stdio, Mac, std.Unsafe } {
+    let before = lit()
+    let pool = Mac.pool_push()
     let a = std.perf.now_ns()
-    let bare = new_panel(640.0, 360.0, 8)
-    std.sys.Stdio.eprintln("      an empty panel alone: ${since(a)} ms")
-    Mac.close(bare)
-    Mac.release(bare)
+    load_framework()
+    let status = check_permission()
+    let asked = since(a)
+    let b = std.perf.now_ns()
+    build_camera()
+    let session = since(b)
+    let c = std.perf.now_ns()
     build_window()
-    failed
+    let window = since(c)
+    let d = std.perf.now_ns()
+    if status == 3 { Mac.now_wait(thing(QUEUE), 0, Mac.at_camera_job()) }
+    std.sys.Stdio.eprintln("      getting ready: permission $asked ms (it is $status, 3 is given), session $session ms, window $window ms, camera ${since(d)} ms")
+    Mac.pool_pop(pool)
+    pass("getting ready", 1.0, into)
+    let after = lit()
+    let failed = say(status != 3 || is(DEVICE), "camera loaded")
+    failed += say(!Mac.running(thing(SESSION)) && after == before, "camera still off: $before running before, $after after")
+    failed + rest(into, 2.0, 0)
 }
 
 priv fn quiet_proof(into: u64) -> u64 needs { std.sys.Stdio, Mac, std.Unsafe } {
-    let failed = build_proof(into)
+    let failed = ready_proof(into)
     let panel = thing(PANEL)
     failed += say(answers(panel, c"cancelOperation:"), "window's class registered")
-    keep(TESTING, 1)
     failed += say(!Mac.is_visible(panel) && !is(OPEN), "mirror built and hidden")
-    failed += say(!Mac.running(thing(SESSION)), "camera off")
+    keep(TESTING, 1)
     // Control, Option, Shift, Command and K: nobody has that.
     failed += say(take_shortcut(40, 0x1b00) && is(HOTKEY), "a shortcut can be registered")
     failed += say(pretend_press() == 0 && word(PRESSES) == 1, "a press of the shortcut arrives")
@@ -147,28 +131,34 @@ priv fn quiet_proof(into: u64) -> u64 needs { std.sys.Stdio, Mac, std.Unsafe } {
     let home = below(icon, room, 640.0, 360.0)
     failed += say(home.x + home.w <= 1470.0 && home.y + home.h < 920.0, "hangs below the icon and stays on the screen")
     failed += say(!pulled(home, home) && pulled(Rect { x: home.x - 40.0, ..home }, home), "knows when it was pulled off")
-    failed += say(Mac.window(Mac.button(thing(ITEM))) is .Some(_), "icon in the menu bar")
     let pool = Mac.pool_push()
-    let all = cameras()
-    std.sys.Stdio.eprintln("      ${Mac.count(all)} cameras found")
+    std.sys.Stdio.eprintln("      ${Mac.count(cameras())} cameras found")
     Mac.pool_pop(pool)
     step("listing the cameras", into)
-    Mac.after(me(), Mac.sel(c"drop:"), me(), 0.0)
-    pass("letting go of everything", 0.5, into)
-    failed + rest(into, 1.5, USED)
+    let dark = lit()
+    failed += click_proof()
+    failed += say(!Mac.running(thing(SESSION)) && lit() == dark, "camera never on")
+    step("all clicks", into)
+    failed
 }
 
-/// Click, picture, and what showing costs. The first click finds nothing built, the second everything,
-/// the third what is left after letting go. Then seven more.
+/// Milliseconds between two moments.
+priv fn between(a: u64, b: u64) -> str { if b < a { "?" } else { tenths(b - a, 1_000_000) } }
+
+/// Click, picture, and what showing costs.
 priv fn show_proof(into: u64) -> u64 needs { std.sys.Stdio, Mac, std.Unsafe } {
-    let failed: u64 = 0
-    for round in 1u64..=3 {
+    // As in the app, half a second after the start.
+    Mac.after(me(), Mac.sel(c"prepare:"), me(), 0.0)
+    pass("getting ready", 1.0, into)
+    let failed = say(!Mac.running(thing(SESSION)), "ready, camera off, ${lit()} running")
+    let early: u64 = 0
+    for round in 1u64..=10 {
         let click = std.perf.now_ns()
         Mac.click(Mac.button(thing(ITEM)), .None)
         let window = std.perf.now_ns()
         pump(5.0, true)
-        let picture = std.perf.now_ns()
-        failed += say(is(OPEN) && Mac.previewing(thing(PREVIEW)), "click $round: window after ${tenths(window - click, 1_000_000)} ms, moving picture after ${tenths(picture - click, 1_000_000)} ms")
+        let picture = word(PICTURE_AT)
+        failed += say(is(OPEN) && picture > click, "click $round: window ${between(click, window)} ms, camera told to start ${between(click, word(START_AT))}, runs ${between(click, word(RUNS_AT))}, first picture ${between(click, picture)}")
         if round == 1 {
             pump(1.0, false)
             let a = used(into)
@@ -181,22 +171,78 @@ priv fn show_proof(into: u64) -> u64 needs { std.sys.Stdio, Mac, std.Unsafe } {
         Mac.now_wait(thing(QUEUE), 0, Mac.at_camera_job())
         failed += say(!is(OPEN) && !Mac.running(thing(SESSION)), "Escape: gone, and the camera off after ${since(gone)} ms")
         pass("closing", 0.3, into)
-        if round > 1 {
-            Mac.after(me(), Mac.sel(c"drop:"), me(), 0.0)
-            pass("letting go again", 1.0, into)
-        }
+        if round == 3 { early = used(into).memory }
     }
-    let early = used(into).memory
-    for _round in 4u64..=10 {
-        Mac.click(Mac.button(thing(ITEM)), .None)
-        pump(5.0, true)
-        Mac.cancel(thing(PANEL), .None)
-        Mac.now_wait(thing(QUEUE), 0, Mac.at_camera_job())
-        pump(0.1, false)
+    failed + steady(early, used(into).memory) + rest(into, 3.0, 0)
+}
+
+/// Starts the camera twice as `what` and says how long the picture took.
+priv fn start_as(what: str, format: Option<Obj>) needs { std.sys.Stdio, Mac, std.Unsafe } {
+    let session = thing(SESSION)
+    let device = thing(DEVICE)
+    for turn in 1u64..=2 {
+        keep(PICTURE_AT, 0)
+        let a = std.perf.now_ns()
+        // A session picks a format of its own when it starts, unless the camera is locked until then.
+        let locked = if format is .Some(f) {
+            let got = Mac.lock_device(device, 0)
+            if got { Mac.set_format(device, f) }
+            got
+        } else { false }
+        Mac.start(session)
+        if locked { Mac.unlock_device(device) }
+        let b = std.perf.now_ns()
+        pump(4.0, true)
+        std.sys.Stdio.eprintln("      $what, start $turn: runs after ${between(a, b)} ms, first picture after ${between(a, word(PICTURE_AT))} ms")
+        pump(0.3, false)
+        Mac.stop(session)
+        pump(0.3, false)
     }
-    Mac.after(me(), Mac.sel(c"drop:"), me(), 0.0)
-    pump(1.0, false)
-    failed + steady(early, used(into).memory) + rest(into, 3.0, USED)
+}
+
+/// Every size the camera offers, which video effects macOS would add to it, and how soon a picture comes.
+pub fn prove_formats() -> u8 needs { std.sys.Stdio, Mac, std.Unsafe } {
+    let into = Mac.calloc(1, 512)
+    let app = Mac.app(Mac.app_class())
+    build_delegate()
+    let _ = Mac.set_policy(app, 1)
+    Mac.finish_launching(app)
+    build_icon(true)
+    load_framework()
+    if check_permission() != 3 { return say(false, "camera permission").to_u8() }
+    prepare()
+    Mac.now_wait(thing(QUEUE), 0, Mac.at_camera_job())
+    if !is(DEVICE) { return say(false, "camera").to_u8() }
+    // The camera never runs without a visible picture, here neither.
+    Mac.set_opacity(thing(COVER), 0.0)
+    Mac.show_anyway(thing(PANEL))
+    pump(0.5, false)
+    let session = thing(SESSION)
+    start_as("720p preset", .None)
+    step("that", into)
+    Mac.set_preset(session, constant(c"AVCaptureSessionPresetHigh"))
+    start_as("high preset", .None)
+    step("that", into)
+    let all = Mac.formats(thing(DEVICE))
+    let seen: Vec<u64> = []
+    for i in 0..Mac.count(all) {
+        let f = Mac.at(all, i)
+        let d = Mac.description_of(f)
+        let size = Mac.dimensions(d)
+        let w = size & 0xffff_ffff
+        let h = size >> 32
+        let effects = "${if Mac.has_portrait(f) { " portrait" } else { "" }}${if Mac.has_light(f) { " light" } else { "" }}${if Mac.has_stage(f) { " stage" } else { "" }}${if Mac.has_reactions(f) { " reactions" } else { "" }}"
+        std.sys.Stdio.eprintln("      format $i: $w x $h, pixels ${Mac.pixel_kind(d)}, effects:${if effects == "" { " none" } else { effects }}")
+        // Each size once, and no more than six.
+        if seen.contains(size) || seen.len() >= 6 { continue }
+        seen.push(size)
+        start_as("$w x $h", .Some(f))
+        step("that", into)
+    }
+    Mac.hide(thing(PANEL), .None)
+    let failed = say(!Mac.running(session), "camera off")
+    std.sys.Stdio.eprintln("RESULT: ${if failed == 0 { "all good" } else { "$failed failed" }}")
+    failed.to_u8()
 }
 
 /// Whether the camera may be used, without asking for it.
@@ -229,7 +275,7 @@ pub fn prove(show: bool, picture: bool, stay: u64) -> u8 needs { std.sys.Stdio, 
     pass("the first events", 0.05, into)
     pass("half a second", 0.45, into)
     pass("two seconds", 1.5, into)
-    let failed = say(answers(me(), c"act:") && answers(me(), c"windowDidMove:"), "the app's class registered")
+    let failed = say(answers(me(), c"click:") && answers(me(), c"act:") && answers(me(), c"windowDidMove:"), "the app's class registered")
     failed += rest(into, 3.0, FRESH)
     if picture { failed += if show { show_proof(into) } else { quiet_proof(into) } }
     std.sys.Stdio.eprintln("RESULT: ${if failed == 0 { "all good" } else { "$failed failed" }}")
