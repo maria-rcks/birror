@@ -5,9 +5,9 @@
 #   ./run.sh --clicks       only the clicks of --test, about 7 seconds
 #   ./run.sh --permission   may it use the camera? Doesn't ask for it
 #   ./run.sh --show         opens the mirror ten times, with the camera, and measures it; about 25 seconds
-#   ./run.sh --formats      starts the camera with each of its sizes and measures that; about 30 seconds
-# --show and --formats need the camera permission: open birror.app once and click its icon.
-# --warm, --first and --images belong to warm.sh.
+#   ./run.sh --rest 5 30 120   starts the camera after 5 seconds of rest, after 30, after 120
+#   ./run.sh --formats 120     starts it with each of its sizes, always after 120 seconds of rest
+# These three need the camera permission: open birror.app once and click its icon.
 # --stay N after --test or --plain keeps the icon there until N seconds after the start.
 cd "$(dirname "$0")"
 run() {
@@ -15,9 +15,15 @@ run() {
   open -g -n -W --stdout "$log" --stderr "$log" birror-test.app --args "$@"
   cat "$log"
   grep -q "^RESULT: all good" "$log"; local good=$?
+  # Usually 6.5 MB. Some days macOS needs over 7 for the bare application object, and nothing of that is
+  # birror's.
+  heavy=$(awk '/memory after the application object/ { print ($6 > 7) }' "$log")
   rm -f "$log"
   return $good
 }
-if [ "${1:-}" = --show ] || [ "${1:-}" = --formats ] || [ "${1:-}" = --first ]; then run --permission || exit 1; fi
+if [ "${1:-}" = --show ] || [ "${1:-}" = --formats ] || [ "${1:-}" = --rest ]; then run --permission || exit 1; fi
 if [ $# = 0 ]; then set -- --test; fi
+run "$@" && exit 0
+[ "$heavy" = 1 ] || exit 1
+echo "== once more, because AppKit alone took over 7 MB"
 run "$@"

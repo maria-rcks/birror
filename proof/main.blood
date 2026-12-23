@@ -6,14 +6,13 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env } {
     let mode = if args.len() > 0 { args[0].clone() } else { "" }
     provide { std.Unsafe } { provide { birror.Mac } {
         if mode == "--permission" { return birror.prove_permission() }
-        if mode == "--images" { return birror.prove_images() }
-        if (mode == "--warm" || mode == "--first") && args.len() > 1 {
-            let libs: Vec<str> = []
-            for i in 2..args.len() { libs.push(args[i].clone()) }
-            return birror.prove_warm(args[1], libs, mode == "--first")
-        }
         if mode == "--clicks" { return birror.prove_clicks() }
-        if mode == "--formats" { return birror.prove_formats() }
+        if mode == "--rest" || mode == "--formats" {
+            let seconds: Vec<u64> = []
+            for i in 1..args.len() { seconds.push(std.num.parse_u64(args[i]) ?? 0) }
+            if mode == "--rest" { return birror.prove_rest(seconds) }
+            return birror.prove_formats(if seconds.len() > 0 { seconds[0] } else { 0 })
+        }
         let stay = if args.len() > 2 && args[1] == "--stay" { std.num.parse_u64(args[2]) ?? 0 } else { 0 }
         birror.prove(mode == "--show", mode != "--plain", stay)
     } }
