@@ -9,10 +9,21 @@ cd "$(dirname "$0")/.."
 w=$(mktemp -d); trap 'rm -rf "$w"' EXIT
 rm -rf "$out"; mkdir -p "$out"
 # Blood writes one file per group of functions. Joined into one and optimised for size, birror is half as large.
+# Every check names its place in the source, should it fail. The app shares one name between all of them,
+# as `blood build --strip-blame` would, which can't write IR. The test keeps the places.
+unplace() {
+  sed -Ei '/^declare/!s/(@__blood_trap_[a-z_]+\(ptr )(nonnull )?@\.site_[A-Za-z0-9_.-]+/\1@birror_place/' "$1"/*.ll
+  for f in $(grep -l '@birror_place' "$1"/*.ll); do echo '@birror_place = external hidden constant { i32, i32 }' >> "$f"; done
+  cat > "$1/place.ll" <<'END'
+@.birror_name = private constant [7 x i8] c"birror\00"
+@birror_place = hidden constant { i32, i32 } { i32 trunc (i64 sub (i64 ptrtoint (ptr @.birror_name to i64), i64 ptrtoint (ptr @birror_place to i64)) to i32), i32 0 }
+END
+}
 one() {
   blood build "$1" --target macos-arm64 --emit ir -o "$w/$2" >"$w/$2.log" 2>&1 || { cat "$w/$2.log"; return 1; }
   local flags; flags=$(sed -n 's/^cflags: //p' "$w/$2/MANIFEST.txt")
-  llvm-link "$w/$2"/*.ll -o "$w/$2.bc" 2>/dev/null
+  if [ "$2" = birror ]; then unplace "$w/$2"; fi
+  llvm-link --suppress-warnings "$w/$2"/*.ll -o "$w/$2.bc"
   opt -passes='forceattrs,internalize,default<Oz>,globaldce' -force-attribute=minsize -force-attribute=optsize \
     -internalize-public-api-list=main "$w/$2.bc" -o "$w/$2.small.bc"
   clang -c $flags -Oz "$w/$2.small.bc" -o "$out/$2.o"
