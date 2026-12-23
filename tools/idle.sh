@@ -9,8 +9,8 @@ own=
 if [ $# -gt 0 ]; then pid=$1; else
   # A birror that already runs is left alone.
   before=" $(pgrep -x birror | tr '\n' ' ') "
-  # A letter instead of the drop, so that nobody takes it for their own birror and quits it.
-  open -g -n birror.app --args -letter YES; sleep 3
+  # A bowl instead of the drop, so that nobody takes it for their own birror and quits it.
+  open -g -n birror.app --args -copy YES; sleep 3
   for p in $(pgrep -x birror); do case "$before" in *" $p "*) ;; *) own=$p;; esac; done
   pid=$own
 fi

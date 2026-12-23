@@ -1,6 +1,6 @@
 /// What birror proves about itself on a real Mac. A program of its own, so that the app carries no tests.
 ///   --test       takes no focus, shows no window, leaves the camera off; about 13 seconds
-///   --plain      the same quiet start with a letter instead of the icon's picture; about 5 seconds
+///   --plain      only the quiet start, for its memory; about 5 seconds
 ///   --show       opens the mirror ten times with the camera and measures it; about 25 seconds
 ///   --warm KIND  tries a way to make the first start faster, with the camera off; about 3 seconds
 ///   --first KIND the same, and then opens the mirror once to measure that start; about 5 seconds
@@ -130,13 +130,14 @@ priv fn ready_proof(into: u64) -> u64 needs { std.sys.Stdio, Mac, std.Unsafe } {
     let failed = say(status != 3 || is(DEVICE), "camera loaded")
     failed += say(!Mac.running(thing(SESSION)), "session not running")
     failed += still_dark(before, lights(), "getting ready turned no camera on")
+    if status == 3 { failed += watch_warming() }
     failed + rest(into, 2.0, 0)
 }
 
 /// The drawn icon, pixel by pixel: 24 by 32 of 36 by 36, in the middle, and nothing around it. A pixel counts
 /// from a quarter of full strength.
 priv fn icon_proof() -> u64 needs { std.sys.Stdio, Mac, std.Unsafe } {
-    let c = paint_drop()
+    let c = paint_drop(true)
     let alpha = std.ffi.Ptr.from_raw<u8>(Mac.pixels(c))
     let left: u64 = 36
     let right: u64 = 0
@@ -298,14 +299,22 @@ pub fn prove_formats() -> u8 needs { std.sys.Stdio, Mac, std.Unsafe } {
     failed.to_u8()
 }
 
-/// On the camera queue: starts the session at `at`, or stops it if it runs.
-@c_fn("birror_warm")
-pub fn on_warm(at: u64) {
-    provide { std.Unsafe, Mac } {
-        let session = Obj { raw: at }
-        if Mac.running(session) { Mac.stop(session) } else { Mac.start(session) }
-        keep(RUNS_AT, std.perf.now_ns())
+/// Lets the app warm up as after its start, and looks at the cameras the whole time.
+priv fn watch_warming() -> u64 needs { std.sys.Stdio, Mac, std.Unsafe } {
+    let before = lights()
+    let begun = std.perf.now_ns()
+    warm()
+    let most = before
+    let looks: u64 = 0
+    let ran = false
+    while std.perf.now_ns() < begun + 5_000_000_000 {
+        let now = lights()
+        looks += 1
+        if now.on > most.on || now.asked == 0 { most = now }
+        if is(WARM) { ran = true } else if ran { break }
+        pump(0.01, false)
     }
+    say(ran && !is(WARM), "warmed up with a session without a camera, over after ${since(begun)} ms") + still_dark(before, most, "looked $looks times meanwhile")
 }
 
 /// Tries to have done before the first click what macOS does at the first start of a camera. `libs` loads
@@ -327,27 +336,7 @@ priv fn warm_up(kind: str, libs: Vec<str>, into: u64) -> u64 needs { std.sys.Std
         failed += say(libs.len() > 0, "${libs.len()} frameworks asked for, $missing not there")
     }
     if kind == "session" || kind == "both" {
-        let empty = Mac.new(Mac.class(c"AVCaptureSession"))
-        let layer = Mac.init_preview(Mac.alloc(Mac.class(c"AVCaptureVideoPreviewLayer")), empty)
-        keep(RUNS_AT, 0)
-        let begun = std.perf.now_ns()
-        Mac.later(thing(QUEUE), empty.raw, Mac.at_warm())
-        // Looks at the cameras the whole time, while it starts and for a second after.
-        let most = before
-        let looks: u64 = 0
-        while std.perf.now_ns() < begun + 5_000_000_000 {
-            let now = lights()
-            looks += 1
-            if now.on > most.on || now.asked == 0 { most = now }
-            if is(RUNS_AT) && std.perf.now_ns() > word(RUNS_AT) + 1_000_000_000 { break }
-            pump(0.01, false)
-        }
-        failed += say(is(RUNS_AT), "a session without a camera: start took ${between(begun, word(RUNS_AT))} ms, macOS says running: ${Mac.running(empty)}")
-        failed += still_dark(before, most, "looked $looks times meanwhile")
-        if Mac.running(empty) { Mac.now_wait(thing(QUEUE), empty.raw, Mac.at_warm()) }
-        Mac.release(layer)
-        Mac.release(empty)
-        keep(RUNS_AT, 0)
+        failed += watch_warming()
     }
     let b = used(into)
     std.sys.Stdio.eprintln("      $kind: ${tenths(b.cpu - a.cpu, 1_000_000)} ms of processor time, ${Mac.images() - images} more frameworks loaded, memory from ${tenths(a.memory, MEGABYTE)} to ${tenths(b.memory, MEGABYTE)} MB")
@@ -417,8 +406,8 @@ pub fn prove_permission() -> u8 needs { std.sys.Stdio, Mac, std.Unsafe } {
     if failed == 0 { 0 } else { 1 }
 }
 
-/// How the app starts: `picture` false puts a letter into the menu bar instead of the icon. The icon stays
-/// there until `stay` seconds have passed: tests that run at the same time would notice it leaving.
+/// How the app starts. Without `picture` it ends after that, and shows only a bowl. The icon stays there
+/// until `stay` seconds have passed: tests that run at the same time would notice it leaving.
 pub fn prove(show: bool, picture: bool, stay: u64) -> u8 needs { std.sys.Stdio, Mac, std.Unsafe } {
     let begun = std.perf.now_ns()
     let into = Mac.calloc(1, 512)

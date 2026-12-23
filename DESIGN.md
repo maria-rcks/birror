@@ -16,7 +16,7 @@ Icon and shortcut exist at once. Half a second later, if birror may use the came
 
 Without the permission there is only the icon until the first click. While macOS asks, birror builds everything that doesn't need the answer.
 
-The icon is the split drop from `logo/mark.svg`, drawn from its path into 36×36 pixels. What can be seen of it is 24×32, in the middle, the same as the icons of its siblings. An SF Symbol took about half a megabyte more. Nearly all of the rest is AppKit itself: on macOS 27, birror needs 11.5 MB and a program with nothing but a letter in the menu bar 11.4.
+The icon is the split drop from `logo/mark.svg`, drawn from its path into 36×36 pixels. What can be seen of it is 24×32, in the middle, the same as the icons of its siblings. An SF Symbol took about half a megabyte more. Nearly all of the rest is AppKit itself: on macOS 27, birror needed 11.5 MB and a program with nothing but a letter in the menu bar 11.4. Copies that only get measured show a bowl, so that nobody takes them for the real one.
 
 ## From the click to the picture
 
@@ -78,5 +78,5 @@ Without the camera, the session takes 8.0 ms, asking macOS about the permission 
 
 - `tools/build-mac.sh` fails above 150 KB, if a declared call is in neither program, or if a selector isn't reached by its own name. That last one is a mistake of Blood 0.0.19 that sends messages under the wrong name.
 - `tools/link.sh` fails above 150 KB on the Mac, or if a message doesn't fit the real class that gets it.
-- `tools/warm.sh` tries what could make the first start of the camera faster, each way in a process of its own. It asks macOS all the while whether any camera runs, and fails if one does or if macOS doesn't answer. Nothing of it is in the app yet.
+- `tools/warm.sh` tries what could make the first start of the camera faster, each way in a process of its own. It asks macOS all the while whether any camera runs, and fails if one does or if macOS doesn't answer. A session without a camera is in the app, for one second after the launch, because it costs next to nothing. Whether it helps isn't known yet.
 - `birror-test.app` reads the settings of whoever uses the Mac and never writes them. It fails above 12 MB without the permission, if a click on the icon or elsewhere doesn't do what it should, if the camera runs when it shouldn't, if ten openings add up, or if waiting takes processor time.
