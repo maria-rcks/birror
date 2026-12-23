@@ -1,0 +1,6 @@
+Package {
+    name: "birror_test"
+    entry: "birror_test.main"
+    deps: [Dep { name: "birror", allow_ffi: true }]
+    ffi: Ffi { symbols: ["*"] }
+}
