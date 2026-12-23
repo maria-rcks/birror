@@ -138,7 +138,7 @@ pub fn drop_later(seconds: f64) needs { Mac } {
 
 priv fn keep_ready() needs { Mac } { Mac.cancel_after(Mac.object_class(), me()) }
 
-/// Nobody needs the window now. Gives its memory back, and what starting up left behind.
+/// Nobody needs the window now. Gives back what macOS lets go of.
 @c_fn("birror_drop")
 pub fn on_drop(_me: Obj, _cmd: Obj, _arg: Obj) {
     provide { std.Unsafe, Mac } {

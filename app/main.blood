@@ -25,11 +25,42 @@ pub fn build_delegate() needs { Mac, std.Unsafe } {
     keep(FREE, flag(setting(c"free")))
 }
 
-pub fn build_icon() needs { Mac, std.Unsafe } {
+/// birror's drop with the slit through its middle, 18 points wide, drawn from the path in logo/birror.svg.
+/// An SF Symbol would take half a megabyte more.
+priv fn draw_icon() -> Obj needs { Mac } {
+    let colors = Mac.color_space()
+    let c = Mac.canvas(0, 36, 36, 8, 144, colors, 1)
+    // From the logo's 64 units, y downwards, to 36 pixels: the drop is 32 high and in the middle.
+    Mac.shift(c, 18.0 - 32.0 * 32.0 / 62.0, 34.0 + 32.0 / 62.0)
+    Mac.stretch(c, 32.0 / 62.0, -32.0 / 62.0)
+    Mac.start_at(c, 32.0, 1.0)
+    Mac.curve(c, 37.5, 13.0, 55.0, 24.0, 55.0, 40.0)
+    Mac.curve(c, 55.0, 52.7, 44.7, 63.0, 32.0, 63.0)
+    Mac.curve(c, 19.3, 63.0, 9.0, 52.7, 9.0, 40.0)
+    Mac.curve(c, 9.0, 24.0, 26.5, 13.0, 32.0, 1.0)
+    Mac.fill(c)
+    // The slit is two whole pixels wide, so its edges are sharp.
+    Mac.erase(c, Rect { x: 32.0 - 62.0 / 32.0, y: 0.0, w: 2.0 * 62.0 / 32.0, h: 64.0 })
+    let picture = Mac.picture(c)
+    let image = Mac.init_image(Mac.alloc(Mac.image_class()), picture, Size { w: 18.0, h: 18.0 })
+    Mac.release(picture)
+    Mac.release(c)
+    Mac.release(colors)
+    // macOS colors it for a light or dark menu bar.
+    Mac.set_template(image, true)
+    Mac.set_spoken(image, text(c"birror"))
+    image
+}
+
+/// Puts something that can be clicked into the menu bar. The test also tries it without the picture.
+pub fn build_icon(picture: bool) needs { Mac, std.Unsafe } {
     let item = Mac.retain(Mac.new_item(Mac.bar(Mac.bar_class()), -2.0))
     let button = Mac.button(item)
-    let camera = Mac.symbol(Mac.image_class(), text(c"web.camera"), text(c"birror"))
-    Mac.set_image(button, if camera is .None { Mac.symbol(Mac.image_class(), text(c"video"), text(c"birror")) } else { camera })
+    if picture {
+        let image = draw_icon()
+        Mac.set_image(button, image)
+        Mac.release(image)
+    }
     Mac.set_target(button, me())
     Mac.set_action(button, Mac.sel(c"act:"))
     let _ = Mac.act_on(button, 2 | 8)
@@ -71,10 +102,8 @@ pub fn main() {
     provide { std.Unsafe } { provide { Mac } {
         let pool = Mac.pool_push()
         build_delegate()
-        build_icon()
+        build_icon(true)
         load_shortcut()
-        // Once, when the icon is there: gives back what starting up left behind.
-        drop_later(2.0)
         Mac.pool_pop(pool)
         Mac.run(Mac.app(Mac.app_class()))
     } }

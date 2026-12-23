@@ -3,7 +3,8 @@
 /// preview layer, so no frame passes through birror.
 namespace birror
 
-/// Everything about the camera is macOS's AVFoundation, which takes memory, so it is loaded when first needed.
+/// Everything about the camera is macOS's AVFoundation, loaded when first needed. macOS 27 has it loaded for
+/// AppKit already, and then this costs nothing.
 pub fn load_framework() needs { Mac } {
     let _ = Mac.load(c"/System/Library/Frameworks/AVFoundation.framework/AVFoundation", 1)
 }
