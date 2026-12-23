@@ -8,13 +8,13 @@ birror shows the camera and does nothing else, so its whole cost should be the c
 - `proof/` starts the same code as a second program, `birror-test.app`, which tests and measures. The app itself carries no tests.
 - `tools/` builds, links, signs and measures.
 
-There is no Objective-C. birror registers two classes with the Objective-C runtime when it starts: one receives clicks and window events, the other is a panel that hands over its keys.
+The app has no Objective-C. `tools/messages.m` is some, but it only runs while linking, to compare birror's calls with the real classes. birror registers two classes with the Objective-C runtime when it starts: one receives clicks and window events, the other is a panel that hands over its keys.
 
 ## Before the click
 
 Only the icon exists, and the shortcut if there is one. Window and camera session take memory that a waiting app doesn't need, so they don't exist yet. birror sleeps in macOS's event loop, without timers.
 
-The icon is the split drop from `logo/birror.svg`, drawn from its path into 36×36 pixels. An SF Symbol took about half a megabyte more. Nearly all of the rest is AppKit itself: a program with nothing but a letter in the menu bar needed 11.2 MB on macOS 27.
+The icon is the split drop from `logo/mark.svg`, drawn from its path into 36×36 pixels. An SF Symbol took about half a megabyte more. Nearly all of the rest is AppKit itself: on macOS 27, birror needs 11.5 MB and a program with nothing but a letter in the menu bar 11.4.
 
 ## From the click to the picture
 
@@ -43,20 +43,22 @@ Up to 24 points from its place under the icon, the picture hangs there and close
 
 Only the camera, asked for at the first click. macOS ties it to the signature, and an ad hoc signature normally names one exact build. `link.sh` therefore signs with a requirement that names the app, so updates keep the permission. Another program could claim the same name and inherit it.
 
-**Plan for published versions, nothing of it exists yet:** the same as clottr's. A self-made certificate for code signing, kept as an encrypted file outside the repository, and [`rcodesign`](https://github.com/indygreg/apple-platform-rs) to sign with it on Linux, so no keychain is involved. The requirement then names birror and that certificate.
+**Plan for published versions, nothing of it exists yet:** a self-made certificate for code signing, kept as an encrypted file outside the repository, and [`rcodesign`](https://github.com/indygreg/apple-platform-rs) to sign with it on Linux, so no keychain is involved. The requirement then names birror and that certificate.
 
 ## Limits
 
 | | Limit | birror | Hand Mirror 1.6 |
 |---|---|---|---|
-| Size on disk | 150 KB | about 140 KB, 25 KB of it the app's icon | 5.6 MB |
-| Memory while waiting, not opened yet | 12 MB | | 43 MB |
-| Memory while waiting, opened before | 16 MB | | |
-| Processor while waiting | none | | |
+| Size on disk | 150 KB | 140 KB, 28 of them the app's icon | 5.6 MB |
+| Memory while waiting, not opened yet | 12 MB | 11.5 MB | 43 MB |
+| Memory while waiting, opened before | 16 MB | 13.8 MB after ten openings, 15.1 after listing the cameras too, all without a picture | |
+| Processor while waiting | none | none | none |
 | Processor while showing | | | |
 | Click until the picture moves | | | |
 
-Empty cells are not measured yet. The size is from linking on Linux; `link.sh` checks the real one.
+Empty cells are not measured yet. The [README](README.md#numbers) says how the others were.
+
+Without the camera, the first click takes 8.0 ms for the session, 5.7 for asking macOS about the permission and 18.8 for the window. An empty panel alone takes 12.9, so little of that is birror's.
 
 - `tools/build-mac.sh` fails above 150 KB, if a declared call is in neither program, or if a selector isn't reached by its own name. That last one is a mistake of Blood 0.0.19 that sends messages under the wrong name.
 - `tools/link.sh` fails above 150 KB on the Mac, or if a message doesn't fit the real class that gets it.
