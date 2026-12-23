@@ -3,22 +3,31 @@
 /// preview layer, so no frame passes through birror.
 namespace birror
 
+/// Everything about the camera is macOS's AVFoundation, which takes memory, so it is loaded when first needed.
+pub fn load_framework() needs { Mac } {
+    let _ = Mac.load(c"/System/Library/Frameworks/AVFoundation.framework/AVFoundation", 1)
+}
+
+priv fn device_class() -> Obj needs { Mac } { Mac.class(c"AVCaptureDevice") }
+priv fn video() -> Obj needs { Mac, std.Unsafe } { constant(c"AVMediaTypeVideo") }
+
 /// Session, layer and queue. Nothing here needs the permission or turns the camera on.
 pub fn build_camera() needs { Mac, std.Unsafe } {
-    let session = Mac.new(Mac.session_class())
+    load_framework()
+    let session = Mac.new(Mac.class(c"AVCaptureSession"))
     keep(SESSION, session.raw)
-    let layer = Mac.init_preview(Mac.alloc(Mac.preview_class()), session)
-    Mac.set_gravity(layer, Mac.fill().read())
+    let layer = Mac.init_preview(Mac.alloc(Mac.class(c"AVCaptureVideoPreviewLayer")), session)
+    Mac.set_gravity(layer, constant(c"AVLayerVideoGravityResizeAspectFill"))
     keep(PREVIEW, layer.raw)
-    keep(QUEUE, Mac.new_queue(c"dev.birror.camera", Mac.queue_kind(0, 0x21, 0)).raw)
+    if !is(QUEUE) { keep(QUEUE, Mac.new_queue(c"dev.birror.camera", Mac.queue_kind(0, 0x21, 0)).raw) }
     let center = Mac.center(Mac.center_class())
-    Mac.observe(center, me(), Mac.sel(c"unplugged:"), Mac.note_unplugged().read(), .None)
-    Mac.observe(center, me(), Mac.sel(c"failed:"), Mac.note_error().read(), .Some(session))
+    Mac.observe(center, me(), Mac.sel(c"unplugged:"), .Some(constant(c"AVCaptureDeviceWasDisconnectedNotification")), .None)
+    Mac.observe(center, me(), Mac.sel(c"failed:"), .Some(constant(c"AVCaptureSessionRuntimeErrorNotification")), .Some(session))
 }
 
 /// Asks the camera queue to bring the session to what is wanted now.
 pub fn update_camera() needs { Mac, std.Unsafe } {
-    Mac.later(thing(QUEUE), 0, Mac.at_camera_job())
+    if is(SESSION) { Mac.later(thing(QUEUE), 0, Mac.at_camera_job()) }
 }
 
 pub fn want_camera(on: bool) needs { Mac, std.Unsafe } {
@@ -29,11 +38,11 @@ pub fn want_camera(on: bool) needs { Mac, std.Unsafe } {
 /// The chosen camera, or the system's default while that one is away.
 priv fn choose() -> Option<Obj> needs { Mac, std.Unsafe } {
     if Mac.get_text(Mac.defaults(Mac.defaults_class()), text(c"camera")) is .Some(id) {
-        if Mac.device_named(Mac.device_class(), id) is .Some(chosen) { if Mac.connected(chosen) { return .Some(chosen) } }
+        if Mac.device_named(device_class(), id) is .Some(chosen) { if Mac.connected(chosen) { return .Some(chosen) } }
         // It may be back the next time.
         keep(RECHOOSE, 1)
     }
-    Mac.default_device(Mac.device_class(), Mac.video().read())
+    Mac.default_device(device_class(), video())
 }
 
 /// Puts the right camera into the session. False if there is none that can be used.
@@ -50,7 +59,7 @@ priv fn load_camera(session: Obj) -> bool needs { Mac, std.Unsafe } {
         keep(DEVICE, 0)
     }
     let .Some(device) = choice else { return false }
-    let .Some(input) = Mac.new_input(Mac.input_class(), device, 0) else { return false }
+    let .Some(input) = Mac.new_input(Mac.class(c"AVCaptureDeviceInput"), device, 0) else { return false }
     if !Mac.can_add(session, input) { return false }
     Mac.add_input(session, input)
     keep(INPUT, Mac.retain(input).raw)
@@ -61,6 +70,7 @@ priv fn load_camera(session: Obj) -> bool needs { Mac, std.Unsafe } {
 @c_fn("birror_camera_job")
 pub fn camera_job(_data: u64) {
     provide { std.Unsafe, Mac } {
+        if !is(SESSION) { return }
         let pool = Mac.pool_push()
         defer Mac.pool_pop(pool)
         let session = thing(SESSION)
@@ -68,8 +78,8 @@ pub fn camera_job(_data: u64) {
         Mac.begin(session)
         let ready = load_camera(session)
         if ready {
-            let small = Mac.preset_720().read()
-            let preset = if !is(LARGE) && Mac.can_preset(session, small) { small } else { Mac.preset_high().read() }
+            let small = constant(c"AVCaptureSessionPreset1280x720")
+            let preset = if !is(LARGE) && Mac.can_preset(session, small) { small } else { constant(c"AVCaptureSessionPresetHigh") }
             if !Mac.same(Mac.preset(session), preset) { Mac.set_preset(session, preset) }
             if Mac.connection(thing(PREVIEW)) is .Some(line) {
                 if Mac.can_mirror(line) {
@@ -85,6 +95,25 @@ pub fn camera_job(_data: u64) {
             keep(TROUBLE, trouble)
             Mac.on_main(me(), Mac.sel(c"trouble:"), me(), false)
         }
+    }
+}
+
+/// Lets go of everything `build_camera` and the job made. The camera is off by now, or goes off here.
+@c_fn("birror_drop_camera")
+pub fn drop_camera(_data: u64) {
+    provide { std.Unsafe, Mac } {
+        let pool = Mac.pool_push()
+        defer Mac.pool_pop(pool)
+        let session = thing(SESSION)
+        if Mac.running(session) { Mac.stop(session) }
+        if is(INPUT) {
+            Mac.remove_input(session, thing(INPUT))
+            Mac.release(thing(INPUT))
+            Mac.release(thing(DEVICE))
+        }
+        Mac.release(thing(PREVIEW))
+        Mac.release(session)
+        for i in [INPUT, DEVICE, PREVIEW, SESSION] { keep(i, 0) }
     }
 }
 
@@ -113,9 +142,25 @@ pub fn unplugged(_me: Obj, _cmd: Obj, _note: Obj) {
 
 /// Every camera that can be chosen, the iPhone's included.
 pub fn cameras() -> Obj needs { Mac, std.Unsafe } {
+    load_framework()
     let kinds = Mac.autorelease(Mac.new(Mac.array_class()))
-    Mac.add(kinds, Mac.kind_built_in().read())
-    Mac.add(kinds, Mac.kind_external().read())
-    Mac.add(kinds, Mac.kind_iphone().read())
-    Mac.devices(Mac.discover(Mac.discovery_class(), kinds, Mac.video().read(), 0))
+    Mac.add(kinds, constant(c"AVCaptureDeviceTypeBuiltInWideAngleCamera"))
+    Mac.add(kinds, constant(c"AVCaptureDeviceTypeExternal"))
+    Mac.add(kinds, constant(c"AVCaptureDeviceTypeContinuityCamera"))
+    Mac.devices(Mac.discover(Mac.class(c"AVCaptureDeviceDiscoverySession"), kinds, video(), 0))
+}
+
+/// Asks macOS whether the camera may be used, and remembers a yes: 0 not asked yet, 2 refused, 3 given.
+pub fn check_permission() -> i64 needs { Mac, std.Unsafe } {
+    let status = Mac.permission(device_class(), video())
+    keep(ALLOWED, flag(status == 3))
+    status
+}
+
+pub fn ask_permission() needs { Mac, std.Unsafe, objc.BlockRuntime } {
+    keep(ASKING, 1)
+    let who = me()
+    let block = Mac.answer_block() { _yes => Mac.on_main(who, Mac.sel(c"asked:"), who, false) }
+    Mac.ask(device_class(), video(), block)
+    objc.once_block_release(move block)
 }

@@ -19,14 +19,19 @@ pub fn on_hotkey(_next: u64, _event: u64, _data: u64) -> i32 {
     }
 }
 
-pub fn listen() -> i32 needs { Mac } {
+/// Begins to listen, once, when there is a shortcut to listen for.
+priv fn listen() -> bool needs { Mac, std.Unsafe } {
+    if is(LISTENING) { return true }
     let handler: u64 = 0
-    Mac.add_handler(Mac.app_target(), Mac.at_hotkey(), 1, [EventType { class: KEYBOARD, kind: PRESSED }], 0, mut handler)
+    let status = Mac.add_handler(Mac.app_target(), Mac.at_hotkey(), 1, [EventType { class: KEYBOARD, kind: PRESSED }], 0, mut handler)
+    keep(LISTENING, flag(status == 0))
+    status == 0
 }
 
 /// Makes this the shortcut instead of the one before. False if macOS refuses, and then nothing changes.
 pub fn take_shortcut(code: u32, mods: u32) -> bool needs { Mac, std.Unsafe } {
     let key: u64 = 0
+    if !listen() { return false }
     if Mac.add_hotkey(code, mods, HotKeyId { signature: SIGNATURE, id: 1 }, Mac.app_target(), 0, mut key) != 0 { return false }
     drop_shortcut()
     keep(HOTKEY, key)
@@ -102,9 +107,9 @@ pub fn record(event: Obj) needs { Mac, std.Unsafe } {
 }
 
 /// A small panel that waits for the keys.
-pub fn open_recorder(cls: Obj) needs { Mac, std.Unsafe } {
+pub fn open_recorder() needs { Mac, std.Unsafe } {
     if !is(RECORDER) {
-        let panel = new_panel(cls, 240.0, 90.0, 0)
+        let panel = new_panel(240.0, 90.0, 0)
         let label = Mac.label(Mac.label_class(), text(c""))
         Mac.set_frame(label, Rect { x: 10.0, y: 32.0, w: 220.0, h: 26.0 })
         Mac.set_alignment(label, 1)
@@ -114,6 +119,7 @@ pub fn open_recorder(cls: Obj) needs { Mac, std.Unsafe } {
         keep(RECORDER, panel.raw)
         keep(RECORDER_LABEL, label.raw)
     }
+    if !is(OPEN) { drop_later(READY) }
     let now = Mac.get_text(Mac.defaults(Mac.defaults_class()), text(c"shortcut"))
     Mac.set_label(thing(RECORDER_LABEL), if now is .Some(keys) { keys } else { text(c"Type a shortcut") })
     let panel = thing(RECORDER)

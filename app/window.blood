@@ -15,9 +15,22 @@ const PULL: f64 = 24.0
 /// Mouse buttons going down.
 const CLICKS: u64 = 2 | 8 | 33554432
 
+/// A panel that hands over its keys, registered when the first one is made.
+priv fn panel_class() -> Obj needs { Mac, std.Unsafe } {
+    if is(PANEL_CLASS) { return thing(PANEL_CLASS) }
+    let p = Mac.new_class(Mac.panel_class(), c"BirrorPanel", 0)
+    method(p, c"keyDown:", Mac.at_key().raw(), c"v@:@")
+    method(p, c"cancelOperation:", Mac.at_cancel().raw(), c"v@:@")
+    method(p, c"performKeyEquivalent:", Mac.at_combination().raw(), c"B@:@")
+    method(p, c"rightMouseDown:", Mac.at_right_click().raw(), c"v@:@")
+    Mac.finish_class(p)
+    keep(PANEL_CLASS, p.raw)
+    p
+}
+
 /// A dark panel without title or buttons, hidden, that takes keys and leaves the app in front alone.
-pub fn new_panel(cls: Obj, w: f64, h: f64, style: u64) -> Obj needs { Mac, std.Unsafe } {
-    let panel = Mac.init_window(Mac.alloc(cls), Rect { x: 0.0, y: 0.0, w, h }, TITLED | QUIET | FULL_CONTENT | style, 2, true)
+pub fn new_panel(w: f64, h: f64, style: u64) -> Obj needs { Mac, std.Unsafe } {
+    let panel = Mac.init_window(Mac.alloc(panel_class()), Rect { x: 0.0, y: 0.0, w, h }, TITLED | QUIET | FULL_CONTENT | style, 2, true)
     Mac.set_release(panel, false)
     Mac.clear_titlebar(panel, true)
     Mac.set_title_visibility(panel, 1)
@@ -31,8 +44,8 @@ pub fn new_panel(cls: Obj, w: f64, h: f64, style: u64) -> Obj needs { Mac, std.U
     panel
 }
 
-pub fn build_window(cls: Obj) needs { Mac, std.Unsafe } {
-    let panel = new_panel(cls, 640.0, 360.0, RESIZABLE)
+pub fn build_window() needs { Mac, std.Unsafe } {
+    let panel = new_panel(640.0, 360.0, RESIZABLE)
     Mac.set_min_size(panel, Size { w: 200.0, h: 150.0 })
     Mac.set_background(panel, Mac.rgba(Mac.color_class(), 0.07, 0.07, 0.08, 1.0))
     let content = Mac.content(panel)
@@ -43,7 +56,6 @@ pub fn build_window(cls: Obj) needs { Mac, std.Unsafe } {
     Mac.add_view(content, picture)
     Mac.release(picture)
     let _ = Mac.load_frame(panel, text(c"mirror"))
-    keep(FREE, flag(setting(c"free")))
     keep(PANEL, panel.raw)
     Mac.set_delegate(panel, me())
 }
@@ -93,6 +105,7 @@ priv fn stop_watching() needs { Mac, std.Unsafe } {
 
 /// Level, spaces and the watch for clicks elsewhere, for where the mirror is now.
 priv fn settle() needs { Mac, std.Unsafe, objc.BlockRuntime } {
+    if !is(PANEL) { return }
     let panel = thing(PANEL)
     let on_top = !is(FREE) || !setting(c"behind")
     Mac.set_level(panel, if !is(FREE) { 25 } else if on_top { 3 } else { 0 })
@@ -104,14 +117,68 @@ priv fn settle() needs { Mac, std.Unsafe, objc.BlockRuntime } {
     objc.block_release(move block)
 }
 
-/// More than 1280 pixels across need the camera's full picture.
+/// More than 1280 pixels across need the camera's full picture. Remembered, to be right from the start.
 priv fn measure_picture() needs { Mac, std.Unsafe } {
     let panel = thing(PANEL)
-    keep(LARGE, flag(Mac.frame(panel).w * Mac.scale(panel) > 1280.0))
+    let large = flag(Mac.frame(panel).w * Mac.scale(panel) > 1280.0)
+    if large == word(LARGE) { return }
+    keep(LARGE, large)
+    set_setting(c"large", large != 0)
+    if is(WANTED) { update_camera() }
+}
+
+/// How long the window stays ready after it was closed, in seconds.
+const READY: f64 = 60.0
+
+/// Lets go of window and session in a while, unless the mirror is opened before.
+pub fn drop_later(seconds: f64) needs { Mac } {
+    keep_ready()
+    Mac.after(me(), Mac.sel(c"drop:"), me(), seconds)
+}
+
+priv fn keep_ready() needs { Mac } { Mac.cancel_after(Mac.object_class(), me()) }
+
+/// Nobody needs the window now. Gives its memory back, and what starting up left behind.
+@c_fn("birror_drop")
+pub fn on_drop(_me: Obj, _cmd: Obj, _arg: Obj) {
+    provide { std.Unsafe, Mac } {
+        if is(OPEN) || is(ASKING) { return }
+        let pool = Mac.pool_push()
+        if is(RECORDER) {
+            // Still waiting for keys: later.
+            if Mac.is_visible(thing(RECORDER)) { Mac.pool_pop(pool); drop_later(READY); return }
+            Mac.close(thing(RECORDER))
+            Mac.release(thing(RECORDER))
+            keep(RECORDER, 0)
+        }
+        if is(PANEL) {
+            clear_notice()
+            let panel = thing(PANEL)
+            keep(PANEL, 0)
+            Mac.close(panel)
+            Mac.release(panel)
+        }
+        if is(SESSION) {
+            // Only these two: macOS tells the app through the same center that it is quitting.
+            let center = Mac.center(Mac.center_class())
+            Mac.ignore(center, me(), .Some(constant(c"AVCaptureDeviceWasDisconnectedNotification")), .None)
+            Mac.ignore(center, me(), .Some(constant(c"AVCaptureSessionRuntimeErrorNotification")), .None)
+            Mac.now_wait(thing(QUEUE), 0, Mac.at_drop_camera())
+        }
+        Mac.flush(Mac.transaction_class())
+        Mac.pool_pop(pool)
+        let _ = Mac.tidy(0, 0)
+    }
 }
 
 pub fn open_mirror() needs { Mac, std.Unsafe, objc.BlockRuntime } {
     if is(OPEN) { return }
+    keep_ready()
+    // The camera needs longest, so it starts before there is a window.
+    keep(LARGE, flag(setting(c"large")))
+    keep(TROUBLE, if is(ALLOWED) { 0 } else { NOT_ALLOWED })
+    if is(ALLOWED) { want_camera(true) }
+    if !is(PANEL) { build_window() }
     let panel = thing(PANEL)
     if is(FREE) {
         keep(PLACING, 1)
@@ -121,7 +188,6 @@ pub fn open_mirror() needs { Mac, std.Unsafe, objc.BlockRuntime } {
     keep(OPEN, 1)
     keep(RETRIED, 0)
     measure_picture()
-    if is(ALLOWED) { want_camera(true) } else { keep(TROUBLE, NOT_ALLOWED) }
     settle()
     show_trouble()
     Mac.show(panel, .None)
@@ -139,6 +205,7 @@ pub fn close_mirror() needs { Mac, std.Unsafe } {
     Mac.set_tint(Mac.button(thing(ITEM)), .None)
     Mac.save_frame(panel, text(c"mirror"))
     set_setting(c"free", is(FREE))
+    drop_later(READY)
 }
 
 /// A click elsewhere. The same click may also be on the icon, which must not open the mirror again.
@@ -163,13 +230,16 @@ pub fn toggle_on_top() needs { Mac, std.Unsafe, objc.BlockRuntime } {
     settle()
 }
 
+priv fn clear_notice() needs { Mac, std.Unsafe } {
+    if !is(NOTICE) { return }
+    Mac.remove_view(thing(NOTICE))
+    Mac.release(thing(NOTICE))
+    keep(NOTICE, 0)
+}
+
 /// A sign in place of the picture if there is no camera or no permission, nothing otherwise.
 priv fn show_trouble() needs { Mac, std.Unsafe } {
-    if is(NOTICE) {
-        Mac.remove_view(thing(NOTICE))
-        Mac.release(thing(NOTICE))
-        keep(NOTICE, 0)
-    }
+    clear_notice()
     if !is(TROUBLE) { return }
     let size = Mac.frame(thing(PANEL))
     let notice = Mac.init_view(Mac.alloc(Mac.view_class()), Rect { x: size.w / 2.0 - 100.0, y: size.h / 2.0 - 60.0, w: 200.0, h: 120.0 })
@@ -211,7 +281,6 @@ pub fn on_resized(_me: Obj, _cmd: Obj, _note: Obj) {
     provide { std.Unsafe, Mac } {
         if !is(FREE) { go_home() }
         measure_picture()
-        if is(WANTED) { update_camera() }
     }
 }
 

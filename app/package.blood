@@ -4,6 +4,6 @@ Package {
     deps: [Dep { name: "objc", source: .Blood, allow_ffi: true }]
     ffi: Ffi {
         symbols: ["*"]
-        macos: Link { frameworks: ["AppKit", "AVFoundation", "Carbon", "QuartzCore", "ServiceManagement"] }
+        macos: Link { frameworks: ["AppKit", "Carbon", "QuartzCore"] }
     }
 }

@@ -12,15 +12,18 @@ There is no Objective-C. birror registers two classes with the Objective-C runti
 
 ## Before the click
 
-Icon, panel, session and preview layer exist from the start. With the camera permission, the chosen camera is loaded as well and stays off. Then birror sleeps in macOS's event loop, without timers.
+Only the icon exists, and the shortcut if there is one. Window, camera session and macOS's camera framework take memory that a waiting app doesn't need, so they are not even loaded. Two seconds after the start birror once gives back what starting up left behind. Then it sleeps in macOS's event loop, without timers.
 
 ## From the click to the picture
 
-1. The camera is told to start, on its own queue.
-2. The panel appears in the meantime, without making birror the active app. It is dark until the first picture.
-3. `AVCaptureVideoPreviewLayer` shows the picture. macOS hands the camera's memory to the screen, and no frame passes through birror.
+1. The camera framework is loaded, if this is the first time.
+2. The camera is told to start, on its own queue, because it takes longest.
+3. The panel is built and appears in the meantime, without making birror the active app. It is dark until the first picture.
+4. `AVCaptureVideoPreviewLayer` shows the picture. macOS hands the camera's memory to the screen, and no frame passes through birror.
 
 The camera runs at 1280×720, or at its full size when the picture is wider than 1280 pixels.
+
+After closing, window and session stay ready for a minute, so the next click finds them. Then birror lets them go. The one timer for that runs only during this minute.
 
 ## Camera queue
 
@@ -34,13 +37,15 @@ Up to 24 points from its place under the icon, the picture hangs there and close
 
 ## Permission
 
-Only the camera, asked for at the first click. macOS ties it to the signature, and an ad hoc signature normally names one exact build. `link.sh` therefore signs with a requirement that names the app, so updates keep the permission. Another program could claim the same name and inherit it. Published versions should have a signing key of their own.
+Only the camera, asked for at the first click. macOS ties it to the signature, and an ad hoc signature normally names one exact build. `link.sh` therefore signs with a requirement that names the app, so updates keep the permission. Another program could claim the same name and inherit it.
+
+**Plan for published versions, nothing of it exists yet:** the same as clottr's. A self-made certificate for code signing, kept as an encrypted file outside the repository, and [`rcodesign`](https://github.com/indygreg/apple-platform-rs) to sign with it on Linux, so no keychain is involved. The requirement then names birror and that certificate.
 
 ## Limits
 
 | | Limit | birror | Hand Mirror 1.6 |
 |---|---|---|---|
-| Size on disk | 150 KB | about 116 KB without the app's icon | 5.6 MB |
+| Size on disk | 150 KB | about 140 KB, 25 KB of it the app's icon | 5.6 MB |
 | Memory while waiting | 12 MB | | 43 MB |
 | Processor while waiting | none | | |
 | Processor while showing | | | |

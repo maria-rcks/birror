@@ -15,8 +15,8 @@ one() {
     mkdir -p $app/Resources; cp birror.icns $app/Resources/
     plutil -replace CFBundleIconFile -string birror $app/Info.plist
   fi
-  clang -mmacosx-version-min=15.0 -Wl,-dead_strip $1.o -lobjc -framework AppKit -framework AVFoundation \
-    -framework Carbon -framework QuartzCore -framework ServiceManagement -o $app/MacOS/$1
+  clang -mmacosx-version-min=15.0 -Wl,-dead_strip $1.o -lobjc -framework AppKit -framework Carbon \
+    -framework QuartzCore -o $app/MacOS/$1
   strip -x $app/MacOS/$1
   # The requirement names the app instead of this one build, so that macOS can recognise the next build.
   # The test shares the name, and so the camera permission.

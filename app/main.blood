@@ -1,16 +1,16 @@
 /// birror: a mirror in the menu bar.
 namespace birror
 
-priv fn method(cls: Obj, name: std.ffi.CStr, code: u64, types: std.ffi.CStr) needs { Mac } {
+pub fn method(cls: Obj, name: std.ffi.CStr, code: u64, types: std.ffi.CStr) needs { Mac } {
     let _ = Mac.add_method(cls, Mac.sel(name), code, types)
 }
 
-/// The two classes macOS calls: the delegate of app and window, and a panel that hands over its keys.
-/// Gives back the panel's.
-pub fn build_classes() -> Obj needs { Mac } {
+/// The class macOS calls for everything about app and window. Its one object holds the state.
+pub fn build_delegate() needs { Mac, std.Unsafe } {
     let d = Mac.new_class(Mac.object_class(), c"BirrorDelegate", 0)
     method(d, c"act:", Mac.at_act().raw(), c"v@:@")
     method(d, c"asked:", Mac.at_asked().raw(), c"v@:@")
+    method(d, c"drop:", Mac.at_drop().raw(), c"v@:@")
     method(d, c"trouble:", Mac.at_trouble().raw(), c"v@:@")
     method(d, c"unplugged:", Mac.at_unplugged().raw(), c"v@:@")
     method(d, c"failed:", Mac.at_failed().raw(), c"v@:@")
@@ -22,13 +22,7 @@ pub fn build_classes() -> Obj needs { Mac } {
     method(d, c"windowDidChangeOcclusionState:", Mac.at_covered().raw(), c"v@:@")
     Mac.finish_class(d)
     Mac.set_delegate(Mac.app(Mac.app_class()), Mac.make(d, WORDS * 8))
-    let p = Mac.new_class(Mac.panel_class(), c"BirrorPanel", 0)
-    method(p, c"keyDown:", Mac.at_key().raw(), c"v@:@")
-    method(p, c"cancelOperation:", Mac.at_cancel().raw(), c"v@:@")
-    method(p, c"performKeyEquivalent:", Mac.at_combination().raw(), c"B@:@")
-    method(p, c"rightMouseDown:", Mac.at_right_click().raw(), c"v@:@")
-    Mac.finish_class(p)
-    p
+    keep(FREE, flag(setting(c"free")))
 }
 
 pub fn build_icon() needs { Mac, std.Unsafe } {
@@ -42,25 +36,12 @@ pub fn build_icon() needs { Mac, std.Unsafe } {
     keep(ITEM, item.raw)
 }
 
-/// Asks macOS once whether the camera may be used, and remembers a yes.
-pub fn check_permission() -> i64 needs { Mac, std.Unsafe } {
-    let status = Mac.permission(Mac.device_class(), Mac.video().read())
-    keep(ALLOWED, flag(status == 3))
-    status
-}
-
 /// Click, shortcut, or opening the app again: shows the mirror or puts it away.
 pub fn toggle() needs { Mac, std.Unsafe, objc.BlockRuntime } {
     if is(OPEN) { close_mirror(); return }
     if is(ASKING) { return }
-    if !is(ALLOWED) && check_permission() == 0 {
-        keep(ASKING, 1)
-        let who = me()
-        let block = Mac.answer_block() { _yes => Mac.on_main(who, Mac.sel(c"asked:"), who, false) }
-        Mac.ask(Mac.device_class(), Mac.video().read(), block)
-        objc.once_block_release(move block)
-        return
-    }
+    if !is(SESSION) { build_camera() }
+    if !is(ALLOWED) && check_permission() == 0 { ask_permission(); return }
     open_mirror()
 }
 
@@ -68,7 +49,7 @@ pub fn toggle() needs { Mac, std.Unsafe, objc.BlockRuntime } {
 pub fn on_asked(_me: Obj, _cmd: Obj, _arg: Obj) {
     provide { std.Unsafe, Mac, objc.BlockSys, objc.DarwinBlockRuntime } {
         keep(ASKING, 0)
-        if check_permission() == 3 { open_mirror() }
+        if check_permission() == 3 { open_mirror() } else { drop_later(1.0) }
     }
 }
 
@@ -89,14 +70,11 @@ pub fn on_quitting(_me: Obj, _cmd: Obj, _note: Obj) {
 pub fn main() {
     provide { std.Unsafe } { provide { Mac } {
         let pool = Mac.pool_push()
-        let panel = build_classes()
-        build_camera()
+        build_delegate()
         build_icon()
-        build_window(panel)
-        let _ = listen()
         load_shortcut()
-        // Loads the chosen camera, which stays off.
-        if check_permission() == 3 { update_camera() }
+        // Once, when the icon is there: gives back what starting up left behind.
+        drop_later(2.0)
         Mac.pool_pop(pool)
         Mac.run(Mac.app(Mac.app_class()))
     } }

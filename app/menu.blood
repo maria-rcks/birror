@@ -22,6 +22,7 @@ priv fn entry(menu: Obj, title: Obj, tag: i64, on: bool) -> Obj needs { Mac } {
 
 pub fn build_menu() -> Obj needs { Mac, std.Unsafe } {
     let menu = Mac.autorelease(Mac.new(Mac.menu_class()))
+    if !is(OPEN) { drop_later(READY) }
     let all = cameras()
     if Mac.count(all) > 1 {
         for i in 0..Mac.count(all) {
@@ -37,7 +38,7 @@ pub fn build_menu() -> Obj needs { Mac, std.Unsafe } {
     Mac.add_item(menu, Mac.separator(Mac.menu_item_class()))
     let keys = Mac.get_text(Mac.defaults(Mac.defaults_class()), text(c"shortcut"))
     let _ = entry(menu, if keys is .Some(k) { Mac.join(text(c"Shortcut  "), k) } else { text(c"Set Shortcut…") }, SHORTCUT, false)
-    let _ = entry(menu, text(c"Open at Login"), LOGIN, Mac.login_status(Mac.login_service(Mac.service_class())) == 1)
+    let _ = entry(menu, text(c"Open at Login"), LOGIN, Mac.login_status(login_service()) == 1)
     Mac.add_item(menu, Mac.separator(Mac.menu_item_class()))
     let _ = entry(menu, text(c"Quit birror"), QUIT, false)
     menu
@@ -60,8 +61,14 @@ priv fn choose_camera(id: Obj) needs { Mac, std.Unsafe } {
     if is(ALLOWED) { update_camera() }
 }
 
+/// What macOS opens at login. Only the menu needs it, so it is loaded there.
+priv fn login_service() -> Obj needs { Mac } {
+    let _ = Mac.load(c"/System/Library/Frameworks/ServiceManagement.framework/ServiceManagement", 1)
+    Mac.login_service(Mac.class(c"SMAppService"))
+}
+
 priv fn toggle_login() needs { Mac } {
-    let login = Mac.login_service(Mac.service_class())
+    let login = login_service()
     let done = if Mac.login_status(login) == 1 { Mac.login_off(login, 0) } else { Mac.login_on(login, 0) }
     if !done { Mac.beep() }
 }
@@ -79,7 +86,7 @@ pub fn on_act(_me: Obj, _cmd: Obj, sender: Obj) {
             }
             ON_TOP => toggle_on_top()
             PUT_BACK => put_back()
-            SHORTCUT => open_recorder(Mac.class_of(thing(PANEL)))
+            SHORTCUT => open_recorder()
             LOGIN => toggle_login()
             QUIT => Mac.terminate(Mac.app(Mac.app_class()), .None)
             _ => {}

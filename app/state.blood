@@ -39,7 +39,11 @@ pub const TESTING: u64 = 22
 pub const PRESSES: u64 = 23
 /// The session gave up once since the mirror was opened.
 pub const RETRIED: u64 = 24
-pub const WORDS: u64 = 25
+/// The panel's class, once it is registered.
+pub const PANEL_CLASS: u64 = 25
+/// Listening for the shortcut has begun.
+pub const LISTENING: u64 = 26
+pub const WORDS: u64 = 27
 
 /// `TROUBLE`: nothing, no camera, no permission.
 pub const NO_CAMERA: u64 = 1

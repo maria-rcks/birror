@@ -26,16 +26,22 @@ pub shareable extern service Mac {
     fn finish_class(cls: Obj) = "objc_registerClassPair"
     fn make(cls: Obj, extra: u64) -> Obj = "class_createInstance"
     fn room(o: Obj) -> u64 = "object_getIndexedIvars"
+    fn class(name: std.ffi.CStr) -> Obj = "objc_getClass"
+    fn load(path: std.ffi.CStr, how: i32) -> Obj = "dlopen"
+    fn find(from: i64, name: std.ffi.CStr) -> std.ffi.Ptr<Obj> = "dlsym"
+    fn tidy(zone: u64, goal: u64) -> u64 = "malloc_zone_pressure_relief"
     @objc("alloc") fn alloc(cls: Obj) -> Obj
     @objc("new") fn new(cls: Obj) -> Obj
     @objc("release") fn release(o: Obj)
     @objc("autorelease") fn autorelease(o: Obj) -> Obj
-    @objc("class") fn class_of(o: Obj) -> Obj
     @objc("retain") fn retain(o: Obj) -> Obj
     @objc("isEqual:") fn same(o: Obj, other: Obj) -> bool
     @objc("respondsToSelector:") fn responds(o: Obj, sel: Obj) -> bool
     @objc("performSelectorOnMainThread:withObject:waitUntilDone:") fn on_main(o: Obj, sel: Obj, arg: Obj, wait: bool)
-    @objc("addObserver:selector:name:object:") fn observe(center: Obj, who: Obj, sel: Obj, name: Obj, from: Option<Obj>)
+    @objc("addObserver:selector:name:object:") fn observe(center: Obj, who: Obj, sel: Obj, name: Option<Obj>, from: Option<Obj>)
+    @objc("performSelector:withObject:afterDelay:") fn after(o: Obj, sel: Obj, arg: Obj, seconds: f64)
+    @objc("cancelPreviousPerformRequestsWithTarget:") fn cancel_after(cls: Obj, o: Obj)
+    @objc("removeObserver:name:object:") fn ignore(center: Obj, who: Obj, name: Option<Obj>, from: Option<Obj>)
     @objc_class("NSNotificationCenter") fn center_class() -> Obj
     @objc("defaultCenter") fn center(cls: Obj) -> Obj
 
@@ -57,6 +63,9 @@ pub shareable extern service Mac {
     @c_symbol("birror_right_click") fn at_right_click() -> std.ffi.CFn<fn(Obj, Obj, Obj) -> ()>
     @c_symbol("birror_camera_job") fn at_camera_job() -> std.ffi.CFn<fn(u64) -> ()>
     @c_symbol("birror_hotkey") fn at_hotkey() -> std.ffi.CFn<fn(u64, u64, u64) -> i32>
+
+    @c_symbol("birror_drop") fn at_drop() -> std.ffi.CFn<fn(Obj, Obj, Obj) -> ()>
+    @c_symbol("birror_drop_camera") fn at_drop_camera() -> std.ffi.CFn<fn(u64) -> ()>
 
     // queues
     fn queue_kind(base: u64, class: u32, priority: i32) -> Obj = "dispatch_queue_attr_make_with_qos_class"
@@ -159,6 +168,7 @@ pub shareable extern service Mac {
     @objc("orderFrontRegardless") fn show_anyway(w: Obj)
     @objc("orderOut:") fn hide(w: Obj, sender: Option<Obj>)
     @objc("cancelOperation:") fn cancel(w: Obj, sender: Option<Obj>)
+    @objc("close") fn close(w: Obj)
     @objc("window") fn window(v: Obj) -> Option<Obj>
     @objc("screen") fn screen(w: Obj) -> Option<Obj>
     @objc_class("NSScreen") fn screen_class() -> Obj
@@ -172,6 +182,8 @@ pub shareable extern service Mac {
     @objc("removeFromSuperview") fn remove_view(v: Obj)
     @objc("setAutoresizingMask:") fn set_stretch(v: Obj, mask: u64)
     @objc("setLayer:") fn set_layer(v: Obj, layer: Obj)
+    @objc_class("CATransaction") fn transaction_class() -> Obj
+    @objc("flush") fn flush(cls: Obj)
     @objc("setWantsLayer:") fn wants_layer(v: Obj, on: bool)
     @objc_class("NSImageView") fn image_view_class() -> Obj
     @objc("imageViewWithImage:") fn image_view(cls: Obj, image: Obj) -> Obj
@@ -203,20 +215,6 @@ pub shareable extern service Mac {
     @objc("popUpContextMenu:withEvent:forView:") fn pop_up_at_event(cls: Obj, m: Obj, event: Obj, view: Obj)
 
     // camera
-    @objc_class("AVCaptureSession") fn session_class() -> Obj
-    @objc_class("AVCaptureVideoPreviewLayer") fn preview_class() -> Obj
-    @objc_class("AVCaptureDevice") fn device_class() -> Obj
-    @objc_class("AVCaptureDeviceInput") fn input_class() -> Obj
-    @objc_class("AVCaptureDeviceDiscoverySession") fn discovery_class() -> Obj
-    @c_symbol("AVMediaTypeVideo") fn video() -> std.ffi.Ptr<Obj>
-    @c_symbol("AVLayerVideoGravityResizeAspectFill") fn fill() -> std.ffi.Ptr<Obj>
-    @c_symbol("AVCaptureSessionPresetHigh") fn preset_high() -> std.ffi.Ptr<Obj>
-    @c_symbol("AVCaptureSessionPreset1280x720") fn preset_720() -> std.ffi.Ptr<Obj>
-    @c_symbol("AVCaptureDeviceTypeBuiltInWideAngleCamera") fn kind_built_in() -> std.ffi.Ptr<Obj>
-    @c_symbol("AVCaptureDeviceTypeExternal") fn kind_external() -> std.ffi.Ptr<Obj>
-    @c_symbol("AVCaptureDeviceTypeContinuityCamera") fn kind_iphone() -> std.ffi.Ptr<Obj>
-    @c_symbol("AVCaptureDeviceWasDisconnectedNotification") fn note_unplugged() -> std.ffi.Ptr<Obj>
-    @c_symbol("AVCaptureSessionRuntimeErrorNotification") fn note_error() -> std.ffi.Ptr<Obj>
     @objc("authorizationStatusForMediaType:") fn permission(cls: Obj, media: Obj) -> i64
     @objc_block("once") fn answer_block(f: bool -> ()) -> objc.OnceBlock<fn(bool) -> ()>
     @objc("requestAccessForMediaType:completionHandler:") fn ask(cls: Obj, media: Obj, done: objc.OnceBlock<fn(bool) -> ()>)
@@ -252,7 +250,6 @@ pub shareable extern service Mac {
     @objc("stopRunning") fn stop(s: Obj)
 
     // opening at login, System Settings
-    @objc_class("SMAppService") fn service_class() -> Obj
     @objc("mainAppService") fn login_service(cls: Obj) -> Obj
     @objc("status") fn login_status(s: Obj) -> i64
     @objc("registerAndReturnError:") fn login_on(s: Obj, error: u64) -> bool
@@ -264,9 +261,13 @@ pub shareable extern service Mac {
     @objc("openURL:") fn open_url(w: Obj, url: Obj) -> bool
 
     // measuring, for the test mode
+    @objc("setTitle:") fn set_title(o: Obj, title: Obj)
     fn pid() -> i32 = "getpid"
     fn usage(pid: i32, version: i32, into: u64) -> i32 = "proc_pid_rusage"
     fn calloc(count: u64, size: u64) -> u64 = "calloc"
 }
 
 pub fn text(s: std.ffi.CStr) -> Obj needs { Mac } { Mac.string(Mac.string_class(), s) }
+
+/// A constant of a framework that is loaded by now.
+pub fn constant(name: std.ffi.CStr) -> Obj needs { Mac, std.Unsafe } { Mac.find(-2, name).read() }
