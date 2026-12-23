@@ -162,10 +162,19 @@ priv fn uncover(seconds: f64) needs { Mac, std.Unsafe } {
     Mac.commit_change(t)
 }
 
-/// The first picture is there. Also comes by itself after a while, so that the cover can't stay.
+/// The camera runs, so its picture is there within a few frames.
 @c_fn("birror_picture")
 pub fn on_picture(_me: Obj, _cmd: Obj, _arg: Obj) {
     provide { std.Unsafe, Mac } { if is(OPEN) { uncover(0.12) } }
+}
+
+/// A while after opening: says in the log what macOS knows about the picture, if it didn't by itself.
+@c_fn("birror_look")
+pub fn on_look(_me: Obj, _cmd: Obj, _arg: Obj) {
+    provide { std.Unsafe, Mac } {
+        if !is(OPEN) || is(PICTURE_AT) { return }
+        if Mac.previewing(thing(PREVIEW)) { Mac.log(5, c"birror: there is a picture, but macOS didn't say since when") } else { Mac.log(5, c"birror: macOS says there is no picture") }
+    }
 }
 
 pub fn open_mirror() needs { Mac, std.Unsafe, objc.BlockRuntime } {
@@ -194,7 +203,7 @@ pub fn open_mirror() needs { Mac, std.Unsafe, objc.BlockRuntime } {
     Mac.show_anyway(panel)
     Mac.log(5, c"birror: window shown")
     Mac.set_tint(Mac.button(thing(ITEM)), .Some(Mac.rgba(Mac.color_class(), 229.0 / 255.0, 23.0 / 255.0, 50.0 / 255.0, 1.0)))
-    Mac.after(me(), Mac.sel(c"picture:"), me(), 2.5)
+    Mac.after(me(), Mac.sel(c"look:"), me(), 1.5)
 }
 
 pub fn close_mirror() needs { Mac, std.Unsafe } {
