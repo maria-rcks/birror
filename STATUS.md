@@ -11,13 +11,14 @@ On an Apple M2 with macOS 27.3, by `link.sh` and `test.sh`:
 - A shortcut can be registered, and a simulated press arrives.
 - Clicks on the icon open and close it again and again, by `performClick:` and as mouse events, with an invisible window. In the first version only the first click worked: birror knew its icon by its tag, and AppKit changes that after the first action. That is fixed, and `test.sh` checks it.
 - With the camera loaded it waits with 14.8 MB, the camera off and no processor time. After a real picture an earlier version kept 40 MB, nearly all of it macOS's camera code.
-- **In real use, a few times:** the permission question, the picture, closing it, and the camera going off with it. A click elsewhere in another app closes it. The window came 8 to 21 ms after the click, and the camera ran after 1.33 s the first time and 155 ms the second.
+- **In real use, a few times:** the permission question, the picture, closing it, and the camera going off with it. A click elsewhere in another app closes it. The window came 8 to 21 ms after the click. The camera ran after 1.33 s the first time, after 0.16 s when it had rested for 2 seconds, and after 1.24 s when it had rested for 9 minutes.
 
 On Linux, every build checks the size and that each declared call is in the program.
 
 ## Not tried yet
 
 - **The picture in the current version:** that it fades in, and that the camera goes off with it.
+- **What decides how long a rested camera takes,** and how long Hand Mirror takes after the same rest.
 - **When the first picture is there,** some frames after the camera runs. macOS didn't say it in the first try. Also what showing it costs.
 - **The window:** pulling it off, resizing it, and finding it again in the same place.
 - **A second display,** also one that isn't Retina, where the icon's slit is a little soft.

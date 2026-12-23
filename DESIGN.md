@@ -34,11 +34,21 @@ The tag of a status button changes after its first action: AppKit sets it to -1.
 
 ## The log
 
-Each step writes one line to macOS's log, after `birror: `: `click`, `window shown`, `camera starts`, `camera runs`, `first picture`, `click elsewhere`, `camera off`, and a click that does nothing says why. The time between them is what a click costs. This shows the last hour:
+Each step writes one line to macOS's log, after `birror: `: `click`, `window shown`, `camera starts`, `camera runs`, `first picture`, `click elsewhere`, `camera off`, and a click that does nothing says why. The time between them is what a click costs. `tools/times.py` makes a table of it, with how long the camera had rested before.
 
-```sh
-log show --last 1h --predicate 'eventMessage BEGINSWITH "birror: "'
-```
+## The camera's rest
+
+Three openings in one process, on the M2:
+
+| The camera had rested | Click until it runs |
+|---|---|
+| for an unknown time, first opening since the start | 1.33 s |
+| 2 seconds | 0.16 s |
+| 9 minutes | 1.24 s |
+
+So it isn't the first opening that is slow, but the first one after a rest, even with everything loaded. The time passes in macOS's camera service or in the camera itself. birror can't prepare for it: running a session without a camera after the launch took macOS 0.2 ms and did nothing, and running one with the camera turns its light on, which only an open mirror may do.
+
+`run.sh --rest` measures how long a rest it takes, and `run.sh --formats` whether size or format make a difference. Neither has been run yet.
 
 ## Camera queue
 
@@ -68,8 +78,8 @@ Only the camera, asked for at the first click. macOS ties it to the signature, a
 | Processor while showing | | | |
 | Permission given until the first picture ever | | 1.5 s | |
 | Click until the window is there | | 8 to 21 ms | |
-| Click until the camera runs, first time after the start | | 1.33 s | |
-| Click until the camera runs, later | | 155 ms | |
+| Click until the camera runs, after minutes of rest | | 1.24 to 1.33 s | |
+| Click until the camera runs, after 2 seconds of rest | | 0.16 s | |
 | Click until the picture moves | | | |
 
 Empty cells are not measured yet. The [README](README.md#numbers) says how the others were.
@@ -78,5 +88,4 @@ Without the camera, the session takes 8.0 ms, asking macOS about the permission 
 
 - `tools/build-mac.sh` fails above 150 KB, if a declared call is in neither program, or if a selector isn't reached by its own name. That last one is a mistake of Blood 0.0.19 that sends messages under the wrong name.
 - `tools/link.sh` fails above 150 KB on the Mac, or if a message doesn't fit the real class that gets it.
-- `tools/warm.sh` tries what could make the first start of the camera faster, each way in a process of its own. It asks macOS all the while whether any camera runs, and fails if one does or if macOS doesn't answer. A session without a camera is in the app, for one second after the launch, because it costs next to nothing. Whether it helps isn't known yet.
-- `birror-test.app` reads the settings of whoever uses the Mac and never writes them. It fails above 12 MB without the permission, if a click on the icon or elsewhere doesn't do what it should, if the camera runs when it shouldn't, if ten openings add up, or if waiting takes processor time.
+- `birror-test.app` reads the settings of whoever uses the Mac and never writes them. Now and then macOS needs over 7 MB instead of 6.5 for the bare application object; `run.sh` then tries once more. The test fails above 12 MB without the permission, if a click on the icon or elsewhere doesn't do what it should, if the camera runs when it shouldn't, if ten openings add up, or if waiting takes processor time.

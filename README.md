@@ -22,7 +22,7 @@ Early work. [STATUS.md](STATUS.md) says what has been seen working and what hasn
 
 Nearly all of the 40 MB is macOS's own camera code, which stays loaded after the first picture. Once it may use the camera, birror gets everything ready soon after it starts, so that a click only has to start it. That takes 14.8 MB until the first picture. The tests fail above 150 KB, and above 12 MB without the camera permission.
 
-One run each on an Apple M2 with macOS 27.3. The size is what `du` counts, the memory what macOS's `footprint` counts, and `ps` would show processor time from a hundredth of a second. Version 1.6 is from 2022; the App Store lists the current one, 4.0.6, with 25.8 MB. The window is there 8 to 21 ms after a click. The camera runs 155 ms after it, but the first time after birror starts it takes macOS 1.33 s. One opening each; Hand Mirror isn't measured there yet.
+One run each on an Apple M2 with macOS 27.3. The size is what `du` counts, the memory what macOS's `footprint` counts, and `ps` would show processor time from a hundredth of a second. Version 1.6 is from 2022; the App Store lists the current one, 4.0.6, with 25.8 MB. The window is there 8 to 21 ms after a click. The camera runs 0.16 s after it if it was in use two seconds before, and 1.2 to 1.3 s after it if it has rested for minutes. That time passes inside macOS. These are three openings; Hand Mirror isn't measured there yet.
 
 ## Build
 
@@ -40,6 +40,7 @@ Copy `out/mac` to the Mac. There:
 ./link.sh          # makes birror.app, and birror-test.app beside it
 ./test.sh          # 18 seconds, without a visible window or the camera
 ./run.sh --show    # opens the mirror ten times and measures it
+python3 times.py   # what your own clicks took, from macOS's log
 ```
 
 `--show` needs the camera permission first: open `birror.app` once and click its icon.
