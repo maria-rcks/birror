@@ -12,7 +12,9 @@ There is no Objective-C. birror registers two classes with the Objective-C runti
 
 ## Before the click
 
-Only the icon exists, and the shortcut if there is one. Window, camera session and macOS's camera framework take memory that a waiting app doesn't need, so they are not even loaded. Two seconds after the start birror once gives back what starting up left behind. Then it sleeps in macOS's event loop, without timers.
+Only the icon exists, and the shortcut if there is one. Window and camera session take memory that a waiting app doesn't need, so they don't exist yet. birror sleeps in macOS's event loop, without timers.
+
+The icon is the split drop from `logo/birror.svg`, drawn from its path into 36×36 pixels. An SF Symbol took about half a megabyte more. Nearly all of the rest is AppKit itself: a program with nothing but a letter in the menu bar needed 11.2 MB on macOS 27.
 
 ## From the click to the picture
 
@@ -24,6 +26,8 @@ Only the icon exists, and the shortcut if there is one. Window, camera session a
 The camera runs at 1280×720, or at its full size when the picture is wider than 1280 pixels.
 
 After closing, window and session stay ready for a minute, so the next click finds them. Then birror lets them go. The one timer for that runs only during this minute.
+
+What macOS loaded for the first opening stays, because a program can't unload Apple's frameworks. So waiting has a second limit from then on. A second process for the mirror would avoid that and make the first click slower. That isn't worth it.
 
 ## Camera queue
 
@@ -46,13 +50,14 @@ Only the camera, asked for at the first click. macOS ties it to the signature, a
 | | Limit | birror | Hand Mirror 1.6 |
 |---|---|---|---|
 | Size on disk | 150 KB | about 140 KB, 25 KB of it the app's icon | 5.6 MB |
-| Memory while waiting | 12 MB | | 43 MB |
+| Memory while waiting, not opened yet | 12 MB | | 43 MB |
+| Memory while waiting, opened before | 16 MB | | |
 | Processor while waiting | none | | |
 | Processor while showing | | | |
 | Click until the picture moves | | | |
 
 Empty cells are not measured yet. The size is from linking on Linux; `link.sh` checks the real one.
 
-- `tools/build-mac.sh` fails above 150 KB, and if a declared call is in neither program.
-- `tools/link.sh` fails above 150 KB on the Mac.
-- `birror-test.app` fails above 12 MB while waiting, or if waiting takes processor time.
+- `tools/build-mac.sh` fails above 150 KB, if a declared call is in neither program, or if a selector isn't reached by its own name. That last one is a mistake of Blood 0.0.19 that sends messages under the wrong name.
+- `tools/link.sh` fails above 150 KB on the Mac, or if a message doesn't fit the real class that gets it.
+- `birror-test.app` fails above 12 MB before the first opening and above 16 MB after it, if ten openings add up, or if waiting takes processor time.
