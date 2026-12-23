@@ -78,4 +78,5 @@ Without the camera, the session takes 8.0 ms, asking macOS about the permission 
 
 - `tools/build-mac.sh` fails above 150 KB, if a declared call is in neither program, or if a selector isn't reached by its own name. That last one is a mistake of Blood 0.0.19 that sends messages under the wrong name.
 - `tools/link.sh` fails above 150 KB on the Mac, or if a message doesn't fit the real class that gets it.
+- `tools/warm.sh` tries what could make the first start of the camera faster, each way in a process of its own. It asks macOS all the while whether any camera runs, and fails if one does or if macOS doesn't answer. Nothing of it is in the app yet.
 - `birror-test.app` reads the settings of whoever uses the Mac and never writes them. It fails above 12 MB without the permission, if a click on the icon or elsewhere doesn't do what it should, if the camera runs when it shouldn't, if ten openings add up, or if waiting takes processor time.

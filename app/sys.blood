@@ -287,6 +287,11 @@ pub shareable extern service Mac {
     @objc("openURL:") fn open_url(w: Obj, url: Obj) -> bool // -NSWorkspace
 
     // measuring and clicking, for the test mode
+    fn try_load(path: std.ffi.CStr, how: i32) -> Option<Obj> = "dlopen"
+    fn free(at: u64) = "free"
+    fn images() -> u32 = "_dyld_image_count"
+    fn image_name(i: u32) -> Option<str> = "_dyld_get_image_name"
+    @c_symbol("birror_warm") fn at_warm() -> std.ffi.CFn<fn(u64) -> ()>
     fn pixels(c: Obj) -> u64 = "CGBitmapContextGetData"
     @objc("retainCount") fn holders(o: Obj) -> u64 // -NSObject
     @objc("target") fn target(o: Obj) -> Option<Obj> // -NSStatusBarButton

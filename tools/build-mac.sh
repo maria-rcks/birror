@@ -34,7 +34,7 @@ one() {
 }
 one birror.main birror
 one birror_test.main birror-test
-cp tools/link.sh tools/run.sh tools/idle.sh tools/test.sh tools/messages.m tools/Info.plist "$out/"
+cp tools/link.sh tools/run.sh tools/idle.sh tools/test.sh tools/warm.sh tools/messages.m tools/Info.plist "$out/"
 if [ -f logo/birror.icns ]; then cp logo/birror.icns "$out/"; fi
 tools/check-calls.sh "$out"
 python3 tools/messages.py app/sys.blood "$out/messages.txt" "$out/birror.o" "$out/birror-test.o"

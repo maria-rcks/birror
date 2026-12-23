@@ -182,6 +182,8 @@ pub fn open_mirror() needs { Mac, std.Unsafe, objc.BlockRuntime } {
     prepare()
     let panel = thing(PANEL)
     keep(TROUBLE, if is(ALLOWED) { 0 } else { NOT_ALLOWED })
+    keep(START_AT, 0)
+    keep(RUNS_AT, 0)
     keep(PICTURE_AT, 0)
     keep(RETRIED, 0)
     // The camera needs longest, so it starts before the window is placed.
