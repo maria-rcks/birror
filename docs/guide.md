@@ -16,7 +16,7 @@ Measured on an Apple M2 with macOS 27.3. [STATUS.md](../STATUS.md) has the detai
 
 ## Build
 
-You need a Mac with Apple silicon, macOS 15 or later and Apple's command line tools, and a Linux machine on x86-64 with Blood 0.0.20, LLVM 18 and Python 3. On Ubuntu 24.04:
+You need a Mac with Apple silicon, macOS 15 or later and Apple's command line tools, and a Linux machine on x86-64 with Blood 0.0.22, LLVM 18 and Python 3. On Ubuntu 24.04:
 
 ```sh
 sudo apt install clang-18 llvm-18 lld-18 python3

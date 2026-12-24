@@ -19,7 +19,7 @@ The window is there 8 to 21 ms after a click, the camera 0.16 s later, or 1.3 s 
 ## Build
 
 ```sh
-tools/build-mac.sh out/mac   # on Linux, with Blood 0.0.20, LLVM 18 and Python 3
+tools/build-mac.sh out/mac   # on Linux, with Blood 0.0.22, LLVM 18 and Python 3
 ./link.sh                    # in that folder on the Mac: makes birror.app
 ```
 
