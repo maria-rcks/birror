@@ -34,8 +34,9 @@ priv fn pump(seconds: f64, picture: bool) needs { Mac, std.Unsafe } {
     let app = Mac.app(Mac.app_class())
     let pool = Mac.pool_push()
     let end = std.perf.now_ns() + (seconds * 1.0e9).to_u64()
-    while std.perf.now_ns() < end {
-        let left = (end - std.perf.now_ns()).to_f64() / 1.0e9
+    while true {
+        let left = core.remaining(end, std.perf.now_ns()).to_f64() / 1.0e9
+        if left == 0.0 { break }
         let until = Mac.soon(Mac.date_class(), if picture { 0.002 } else { left })
         let e = Mac.next_event(app, std.u64.MAX, until, text(c"kCFRunLoopDefaultMode"), true)
         if e is .Some(event) { Mac.send(app, event) }
@@ -359,6 +360,7 @@ pub fn prove(show: bool, picture: bool, stay: u64) -> u8 needs { std.sys.Stdio, 
     if picture { failed += if show { show_proof(into) } else { quiet_proof(into) } }
     std.sys.Stdio.eprintln("RESULT: ${if failed == 0 { "all good" } else { "$failed failed" }}")
     let end = begun + stay * 1_000_000_000
-    if std.perf.now_ns() < end { pump((end - std.perf.now_ns()).to_f64() / 1.0e9, false) }
+    let left = core.remaining(end, std.perf.now_ns())
+    if left > 0 { pump(left.to_f64() / 1.0e9, false) }
     if failed == 0 { 0 } else { 1 }
 }

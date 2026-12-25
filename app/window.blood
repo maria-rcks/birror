@@ -231,8 +231,7 @@ priv fn leave() needs { Mac, std.Unsafe } {
 
 /// The mirror was closed by this very click.
 pub fn just_left() -> bool needs { Mac, std.Unsafe } {
-    let now = std.perf.now_ns()
-    now >= word(LEFT_AT) && now - word(LEFT_AT) < 250_000_000
+    core.just_left(word(LEFT_AT), std.perf.now_ns())
 }
 
 pub fn put_back() needs { Mac, std.Unsafe, objc.BlockRuntime } {
