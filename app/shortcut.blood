@@ -6,10 +6,6 @@ const DELETE: u16 = 51
 const SIGNATURE: u32 = 0x6269_7272
 const KEYBOARD: u32 = 0x6b65_7962
 const PRESSED: u32 = 5
-const SHIFT: u64 = 131072
-const CONTROL: u64 = 262144
-const OPTION: u64 = 524288
-const COMMAND: u64 = 1048576
 
 @c_fn("birror_hotkey")
 pub fn on_hotkey(_next: u64, _event: u64, _data: u64) -> i32 {
@@ -57,15 +53,6 @@ pub fn load_shortcut() needs { Mac, std.Unsafe } {
     let _ = take_shortcut(Mac.get_int(d, text(c"shortcutKey")).to_u32(), Mac.get_int(d, text(c"shortcutModifiers")).to_u32())
 }
 
-pub fn carbon_mods(flags: u64) -> u32 {
-    let m: u32 = 0
-    if (flags & COMMAND) != 0 { m |= 0x100 }
-    if (flags & SHIFT) != 0 { m |= 0x200 }
-    if (flags & OPTION) != 0 { m |= 0x800 }
-    if (flags & CONTROL) != 0 { m |= 0x1000 }
-    m
-}
-
 priv fn key_name(event: Obj) -> Obj needs { Mac } {
     match Mac.key_code(event) {
         49 => text(c"Space")
@@ -82,25 +69,25 @@ priv fn key_name(event: Obj) -> Obj needs { Mac } {
 priv fn shortcut_name(event: Obj) -> Obj needs { Mac } {
     let flags = Mac.flags(event)
     let name = text(c"")
-    if (flags & CONTROL) != 0 { name = Mac.join(name, text(c"⌃")) }
-    if (flags & OPTION) != 0 { name = Mac.join(name, text(c"⌥")) }
-    if (flags & SHIFT) != 0 { name = Mac.join(name, text(c"⇧")) }
-    if (flags & COMMAND) != 0 { name = Mac.join(name, text(c"⌘")) }
+    if (flags & core.CONTROL) != 0 { name = Mac.join(name, text(c"⌃")) }
+    if (flags & core.OPTION) != 0 { name = Mac.join(name, text(c"⌥")) }
+    if (flags & core.SHIFT) != 0 { name = Mac.join(name, text(c"⇧")) }
+    if (flags & core.COMMAND) != 0 { name = Mac.join(name, text(c"⌘")) }
     Mac.join(name, key_name(event))
 }
 
 /// The next keys become the shortcut. Delete removes it, Escape leaves it.
 pub fn record(event: Obj) needs { Mac, std.Unsafe } {
     let code = Mac.key_code(event)
-    let flags = Mac.flags(event) & (COMMAND | CONTROL | OPTION | SHIFT)
+    let flags = Mac.flags(event) & (core.COMMAND | core.CONTROL | core.OPTION | core.SHIFT)
     let d = Mac.defaults(Mac.defaults_class())
     if code == DELETE && flags == 0 {
         drop_shortcut()
         Mac.forget(d, text(c"shortcut"))
     } else if code != ESCAPE || flags != 0 {
-        if (flags & (COMMAND | CONTROL | OPTION)) == 0 || !take_shortcut(code.to_u32(), carbon_mods(flags)) { Mac.beep(); return }
+        if (flags & (core.COMMAND | core.CONTROL | core.OPTION)) == 0 || !take_shortcut(code.to_u32(), core.carbon_mods(flags)) { Mac.beep(); return }
         Mac.set_int(d, code.to_i64(), text(c"shortcutKey"))
-        Mac.set_int(d, carbon_mods(flags).to_i64(), text(c"shortcutModifiers"))
+        Mac.set_int(d, core.carbon_mods(flags).to_i64(), text(c"shortcutModifiers"))
         Mac.set_text(d, shortcut_name(event), text(c"shortcut"))
     }
     Mac.hide(thing(RECORDER), .None)
