@@ -23,11 +23,13 @@ for line in subprocess.run(command, capture_output=True, check=True).stdout.spli
         if type(pid) not in (int, str): continue
         pid = str(pid).lstrip('0')
         if not pid.isascii() or not pid.isdecimal(): continue
-    events.append((when, pid, message.removeprefix('birror: ')))
+    boot = e.get('bootUUID')
+    if boot is not None and not isinstance(boot, str): continue
+    events.append((when, (boot.lower() if boot else None, pid), message.removeprefix('birror: ')))
 
 def ms(a, b): return f'{(b - a).total_seconds() * 1000:6.0f} ms' if a and b else '        -'
 
-# Older logs without a process ID share one stream, separate from known instances.
+# Process IDs can repeat after a reboot. Missing IDs stay separate from known ones.
 clicks, stops, openings = {}, {}, {}
 def finish(opening):
     if 'camera starts' in opening:
@@ -37,12 +39,12 @@ def finish(opening):
         print(f"{start:%d %b %H:%M:%S}  rested {rest}  window {ms(c, opening.get('window shown'))}  camera runs {ms(c, opening.get('camera runs'))}  first picture {ms(c, opening.get('first picture'))}")
     opening.clear()
 
-for when, pid, what in sorted(events, key=lambda e: e[0]):
-    opening = openings.setdefault(pid, {})
-    if what == 'click': clicks[pid] = when
-    elif what == 'click opens menu': clicks.pop(pid, None)
+for when, stream, what in sorted(events, key=lambda e: e[0]):
+    opening = openings.setdefault(stream, {})
+    if what == 'click': clicks[stream] = when
+    elif what == 'click opens menu': clicks.pop(stream, None)
     elif what in ('click closes mirror', 'click elsewhere'):
-        clicks.pop(pid, None)
+        clicks.pop(stream, None)
         # The camera may still report on this opening before the next one begins.
         if opening: opening['closed'] = True
     elif what in ('window shown', 'camera starts'):
@@ -52,17 +54,17 @@ for when, pid, what in sorted(events, key=lambda e: e[0]):
             finish(opening)
         if not opening:
             # A click belongs to at most one opening. The next may be a shortcut.
-            click = clicks.pop(pid, None)
+            click = clicks.pop(stream, None)
             opening['click'] = click if click and (when - click).total_seconds() < 1 else None
-        if what == 'camera starts': opening['off'] = stops.pop(pid, None)
+        if what == 'camera starts': opening['off'] = stops.pop(stream, None)
         opening[what] = when
     elif what in ('camera runs', 'first picture'):
         # A picture during an opening proves camera use even if both start logs
         # are missing. A late picture after camera off has no opening.
-        if what == 'camera runs' or opening: stops.pop(pid, None)
+        if what == 'camera runs' or opening: stops.pop(stream, None)
         if opening: opening.setdefault(what, when)
-    elif what == 'camera off': finish(opening); stops[pid] = when
+    elif what == 'camera off': finish(opening); stops[stream] = when
     elif what.startswith(('click ignored', 'there is', 'macOS says')):
-        if what.startswith('click ignored'): clicks.pop(pid, None)
+        if what.startswith('click ignored'): clicks.pop(stream, None)
         print(f'{when:%d %b %H:%M:%S}  {what}')
 for opening in openings.values(): finish(opening)
