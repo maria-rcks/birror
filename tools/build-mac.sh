@@ -4,10 +4,46 @@
 #   on the Mac: DIR/link.sh                links birror.app and birror-test.app there and signs them
 # Linux needs Blood, clang 18 and LLVM's tools. The Mac needs Apple's command line tools; nothing is installed.
 set -eu
-out=$(realpath -m "$1")
+dest=${1:?usage: tools/build-mac.sh DIR}
+while [[ $dest == */ && $dest != / ]]; do dest=${dest%/}; done
+if [[ -L $dest || -e $dest && ! -d $dest || ${dest##*/} == . || ${dest##*/} == .. ]]; then
+  echo "Expected an output directory, not a link or file: $dest" >&2
+  exit 1
+fi
+dest=$(realpath -m -- "$dest")
+caller=$(pwd -P)
 cd "$(dirname "$0")/.."
+if [[ $dest == / || $(pwd -P)/ == "$dest/"* || $caller/ == "$dest/"* ]]; then
+  echo "Refusing to replace $dest" >&2
+  exit 1
+fi
+previous=
+if [[ -d $dest ]]; then
+  previous=$(stat -c '%d:%i:%z' "$dest")
+  nonempty=$(find "$dest" -mindepth 1 -maxdepth 1 -printf x -quit)
+  if [[ $nonempty && ! ( -f $dest/birror.o && -f $dest/link.sh ) ]]; then
+    echo "Expected an empty directory or a previous birror build: $dest" >&2
+    exit 1
+  fi
+fi
 w=$(mktemp -d); trap 'rm -rf "$w"' EXIT
-rm -rf "$out"; mkdir -p "$out"
+# Keep both moves on the destination filesystem. Never clean up the only good copy.
+parent=$(dirname "$dest")
+mkdir -p "$parent"
+stage=$(mktemp -d "$parent/.birror.XXXXXXXX")
+out=$stage/new
+cleanup() {
+  rm -rf "$w"
+  if [[ -d $stage/old && -d $out ]]; then
+    if ! mv -T "$stage/old" "$dest"; then
+      echo "Could not restore $dest. Previous build saved in $stage/old" >&2
+      return 1
+    fi
+  fi
+  rm -rf "$stage"
+}
+trap cleanup EXIT
+mkdir "$out"
 # The one package birror uses, Blood's own `objc`, as package.lock pins it. Needs the network once.
 blood pkg fetch >/dev/null
 # Blood writes one file per group of functions. Joined into one and optimised for size, birror is half as large.
@@ -44,3 +80,11 @@ if [ -f logo/birror.icns ]; then cp logo/birror.icns "$out/"; fi
 tools/check-calls.sh "$out"
 python3 tools/messages.py app/sys.blood "$out/messages.txt" "$out/birror.o" "$out/birror-test.o"
 tools/check-size.sh "$out"
+if [[ $previous ]]; then
+  if [[ $(stat -c '%d:%i:%z' "$dest") != "$previous" ]]; then
+    echo "Output directory changed during the build: $dest" >&2
+    exit 1
+  fi
+  mv -T "$dest" "$stage/old"
+fi
+mv -T "$out" "$dest"
