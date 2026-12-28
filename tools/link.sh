@@ -8,15 +8,21 @@ unset CDPATH
 cd "$(dirname "$0")"
 check_bundle() {
   local bundle=$1 file
-  find "$bundle" -print0 | while IFS= read -r -d '' file; do
+  find "$bundle" -depth -print0 | while IFS= read -r -d '' file; do
     if [[ ! -L $file ]]; then
       case "$file" in
         "$bundle"|"$bundle"/Contents|"$bundle"/Contents/MacOS|\
         "$bundle"/Contents/Resources|"$bundle"/Contents/_CodeSignature)
-          [[ -d $file ]] && continue ;;
+          if [[ -d $file ]]; then
+            if [[ ${3:-} == discard ]]; then rmdir "$file" || exit 1; fi
+            continue
+          fi ;;
         "$bundle"/Contents/Info.plist|"$bundle"/Contents/MacOS/"$2"|\
         "$bundle"/Contents/Resources/birror.icns|"$bundle"/Contents/_CodeSignature/CodeResources)
-          [[ -f $file ]] && continue ;;
+          if [[ -f $file ]]; then
+            if [[ ${3:-} == discard ]]; then rm "$file" || exit 1; fi
+            continue
+          fi ;;
       esac
     fi
     printf 'Refusing to replace unexpected entry: %q\n' "$file" >&2
@@ -53,6 +59,20 @@ cleanup() {
       return 1
     fi
     if [[ $retain ]]; then return 1; fi
+  elif [[ -d $stage/old ]]; then
+    # A writer can still have an old bundle open after both moves. Check
+    # again, then remove only known files and empty directories.
+    for app in birror.app birror-test.app; do
+      if [[ -e $stage/old/$app || -L $stage/old/$app ]]; then
+        if ! check_bundle "$stage/old/$app" "${app%.app}" ||
+           ! check_bundle "$stage/old/$app" "${app%.app}" discard; then
+          echo "Previous bundle retained in $PWD/$stage/old/$app" >&2
+          retain=1
+        fi
+      fi
+    done
+    if [[ $retain ]]; then return 1; fi
+    rmdir "$stage/old" || return 1
   fi
   rm -rf "$stage"
 }
