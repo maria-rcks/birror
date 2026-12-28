@@ -21,15 +21,35 @@ if [[ $dest == / || $repo/ == "$dest/"* || $caller/ == "$dest/"* ]]; then
   echo "Refusing to replace $dest" >&2
   exit 1
 fi
-check_output() {
-  local nonempty
+check_output() (
+  set -o pipefail
+  local nonempty entry
   nonempty=$(find "$1" -mindepth 1 -maxdepth 1 -printf x -quit)
   if [[ -L $1 || ! -d $1 || $nonempty && (
       -L $1/birror.o || ! -f $1/birror.o || -L $1/link.sh || ! -f $1/link.sh ) ]]; then
     echo "Expected an empty directory or a previous birror build: $dest" >&2
     exit 1
   fi
-}
+  # Only discard files and directories produced by this script or link.sh.
+  find "$1" -mindepth 1 -printf '%y:%P\0' | while IFS= read -r -d '' entry; do
+    case "$entry" in
+      f:birror.o|f:birror-test.o|f:Info.plist|f:birror.icns|f:messages|f:messages.m|f:messages.txt) continue ;;
+      f:link.sh|f:run.sh|f:idle.sh|f:test.sh|f:times.py) continue ;;
+      d:birror.app|d:birror-test.app) continue ;;
+      f:birror.app/Contents/MacOS/birror|f:birror-test.app/Contents/MacOS/birror-test) continue ;;
+      d:birror.app/*|d:birror-test.app/*)
+        case "${entry#*/}" in
+          Contents|Contents/MacOS|Contents/Resources|Contents/_CodeSignature) continue ;;
+        esac ;;
+      f:birror.app/*|f:birror-test.app/*)
+        case "${entry#*/}" in
+          Contents/Info.plist|Contents/Resources/birror.icns|Contents/_CodeSignature/CodeResources) continue ;;
+        esac ;;
+    esac
+    printf 'Refusing to replace unexpected entry: %q\n' "$dest/${entry#*:}" >&2
+    exit 1
+  done
+)
 previous=
 if [[ -d $dest ]]; then
   previous=$(stat -c '%d:%i:%z' "$dest")
