@@ -16,7 +16,10 @@ else
   before=$(pgrep -x birror) || [ "$?" = 1 ] || exit 1
   before=" ${before//$'\n'/ } "
   # A bowl instead of the drop, so that nobody takes it for their own birror and quits it.
-  open -g -n birror.app --args -copy YES || exit 1
+  # A lone new PID could be someone else's launch. Tag this copy only.
+  tag=$(uuidgen) || exit 1
+  [[ -n $tag ]] || exit 1
+  open -g -n birror.app --args -copy YES -birrorIdle "$tag" || exit 1
   sleep 3 || exit 1
   after=$(pgrep -x birror) || { echo "Could not find the launched birror" >&2; exit 1; }
   pid=
@@ -29,12 +32,28 @@ else
     fi
     pid=$p
   done
-  own=$pid
+  own=" -copy YES -birrorIdle $tag"
 fi
 [ -n "$pid" ] || { echo "it isn't running"; exit 1; }
-trap '[ -z "$own" ] || kill "$own" 2>/dev/null' EXIT
+# Recheck even on interruption. The original process may have exited and its
+# PID may now belong to a different copy.
+passed=
+trap '
+  if [[ $own ]]; then
+    if ! command_line=$(ps -ww -o command= -p "$pid") || [[ $command_line != *"$own" ]]; then
+      echo "FAIL  could not confirm the launched copy. Leaving PID $pid alone." >&2
+      exit 1
+    fi
+    kill "$pid" || exit 1
+  fi
+  if [[ $passed ]]; then echo "RESULT: all good"; fi
+' EXIT
 spent() {
-  local value
+  local value command_line
+  if [[ $own ]]; then
+    command_line=$(ps -ww -o command= -p "$pid") || return 1
+    [[ $command_line == *"$own" ]] || return 1
+  fi
   value=$(ps -o time= -p "$pid") || return 1
   value=${value// /}
   [[ -n $value && $value != *$'\n'* ]] || return 1
@@ -53,4 +72,5 @@ if ! footprint -p "$pid" 2>/dev/null; then
   fi
   echo "$rss KB resident"
 fi
-[ "$a" = "$b" ] && echo "RESULT: all good" || { echo "FAIL  it worked while waiting"; exit 1; }
+[ "$a" = "$b" ] || { echo "FAIL  it worked while waiting"; exit 1; }
+passed=1
