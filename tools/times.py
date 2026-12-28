@@ -23,7 +23,7 @@ def finish(opening):
     if 'camera starts' in opening:
         start = opening['camera starts']
         rest = f"{(start - opening['off']).total_seconds():8.0f} s" if opening['off'] else '   unknown'
-        c = opening['click'] or start
+        c = opening['click']
         print(f"{start:%d %b %H:%M:%S}  rested {rest}  window {ms(c, opening.get('window shown'))}  camera runs {ms(c, opening.get('camera runs'))}  first picture {ms(c, opening.get('first picture'))}")
     opening.clear()
 
