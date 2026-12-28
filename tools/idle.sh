@@ -48,20 +48,34 @@ trap '
   fi
   if [[ $passed ]]; then echo "RESULT: all good"; fi
 ' EXIT
+identity=
 spent() {
-  local value command_line
+  local row current command_line
   if [[ $own ]]; then
     command_line=$(ps -ww -o command= -p "$pid") || return 1
     [[ $command_line == *"$own" ]] || return 1
+    row=$(LC_ALL=C ps -o time= -p "$pid") || return 1
+  else
+    # A PID can be reused. Read the start time and executable in the same
+    # snapshot as the CPU counter, without collecting the caller's arguments.
+    row=$(LC_ALL=C ps -ww -o time= -o lstart= -o comm= -p "$pid") || return 1
   fi
-  value=$(ps -o time= -p "$pid") || return 1
-  value=${value// /}
-  [[ -n $value && $value != *$'\n'* ]] || return 1
-  echo "$value"
+  [[ $row != *$'\n'* ]] || return 1
+  read -r value current <<< "$row"
+  [[ $value =~ ^[0-9]+:[0-5][0-9][.][0-9][0-9]$ ]] || return 1
+  if [[ $own ]]; then
+    [[ -z $current ]] || return 1
+  else
+    local started='^[A-Za-z]{3} +[A-Za-z]{3} +[0-9]{1,2} +[0-9]{2}:[0-9]{2}:[0-9]{2} +[0-9]{4} +[^[:space:]?]'
+    [[ $current =~ $started && ( -z $identity || $identity == "$current" ) ]] || return 1
+    identity=$current
+  fi
 }
-a=$(spent) || { own=; echo "FAIL  could not read initial processor time" >&2; exit 1; }
+spent || { own=; echo "FAIL  could not read initial processor time or identity" >&2; exit 1; }
+a=$value
 sleep 10 || { echo "FAIL  measurement interrupted" >&2; exit 1; }
-b=$(spent) || { own=; echo "FAIL  could not read final processor time" >&2; exit 1; }
+spent || { own=; echo "FAIL  could not confirm final processor time or identity" >&2; exit 1; }
+b=$value
 echo "processor time before and after 10 seconds: $a $b"
 # macOS's own account of the memory, by kind.
 if ! footprint -p "$pid" 2>/dev/null; then
@@ -71,6 +85,10 @@ if ! footprint -p "$pid" 2>/dev/null; then
     exit 1
   fi
   echo "$rss KB resident"
+fi
+if [[ ! $own ]] && ! spent; then
+  echo "FAIL  could not confirm process identity after memory measurement" >&2
+  exit 1
 fi
 [ "$a" = "$b" ] || { echo "FAIL  it worked while waiting"; exit 1; }
 passed=1
