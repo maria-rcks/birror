@@ -13,13 +13,13 @@ for line in subprocess.run(command, capture_output=True, text=True, check=True).
     except ValueError: continue
     # Tests write the same lines, but don't show what a click costs.
     if e.get('processImagePath', '').endswith('/birror') and 'eventMessage' in e:
-        events.append((datetime.strptime(e['timestamp'], '%Y-%m-%d %H:%M:%S.%f%z'), e['eventMessage'].removeprefix('birror: ')))
+        events.append((datetime.strptime(e['timestamp'], '%Y-%m-%d %H:%M:%S.%f%z'), e.get('processID'), e['eventMessage'].removeprefix('birror: ')))
 
 def ms(a, b): return f'{(b - a).total_seconds() * 1000:6.0f} ms' if a and b else '        -'
 
-click = off = None
-opening = {}
-def finish():
+# Older logs without a process ID share one stream, separate from known instances.
+clicks, stops, openings = {}, {}, {}
+def finish(opening):
     if 'camera starts' in opening:
         start = opening['camera starts']
         rest = f"{(start - opening['off']).total_seconds():8.0f} s" if opening['off'] else '   unknown'
@@ -27,16 +27,18 @@ def finish():
         print(f"{start:%d %b %H:%M:%S}  rested {rest}  window {ms(c, opening.get('window shown'))}  camera runs {ms(c, opening.get('camera runs'))}  first picture {ms(c, opening.get('first picture'))}")
     opening.clear()
 
-for when, what in sorted(events, key=lambda e: e[0]):
-    if what == 'click': click = when
+for when, pid, what in sorted(events, key=lambda e: e[0]):
+    opening = openings.setdefault(pid, {})
+    if what == 'click': clicks[pid] = when
     elif what in ('window shown', 'camera starts'):
         # Either can be first, because the camera has a queue of its own.
-        if what in opening: finish()
+        if what in opening: finish(opening)
         # The shortcut opens the mirror too, and then the last click was some other time.
+        click = clicks.get(pid)
         near = click if click and (when - click).total_seconds() < 1 else None
-        if not opening: opening.update({'click': near, 'off': off})
+        if not opening: opening.update({'click': near, 'off': stops.get(pid)})
         opening[what] = when
-    elif what in ('camera runs', 'first picture'): opening.setdefault(what, when)
-    elif what == 'camera off': finish(); off = when
+    elif what in ('camera runs', 'first picture') and opening: opening.setdefault(what, when)
+    elif what == 'camera off': finish(opening); stops[pid] = when
     elif what.startswith(('click ignored', 'there is', 'macOS says')): print(f'{when:%d %b %H:%M:%S}  {what}')
-finish()
+for opening in openings.values(): finish(opening)
