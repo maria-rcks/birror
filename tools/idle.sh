@@ -54,8 +54,13 @@ identity=
 spent() {
   local row current command_line
   if [[ $own ]]; then
+    # Only a confirmed identity can enable cleanup. A subsequent failure to
+    # read the CPU counter still leaves the EXIT trap to recheck this copy.
+    local marker=$own
+    own=
     command_line=$(ps -ww -o command= -p "$pid") || return 1
-    [[ $command_line != *"$newline"* && $command_line == *"$own" ]] || return 1
+    [[ $command_line != *"$newline"* && $command_line == *"$marker" ]] || return 1
+    own=$marker
     row=$(LC_ALL=C ps -o time= -p "$pid") || return 1
   else
     # A PID can be reused. Read the start time and executable in the same
@@ -73,10 +78,10 @@ spent() {
     identity=$current
   fi
 }
-spent || { own=; echo "FAIL  could not read initial processor time or identity" >&2; exit 1; }
+spent || { echo "FAIL  could not read initial processor time or identity" >&2; exit 1; }
 a=$value
 sleep 10 || { echo "FAIL  measurement interrupted" >&2; exit 1; }
-spent || { own=; echo "FAIL  could not confirm final processor time or identity" >&2; exit 1; }
+spent || { echo "FAIL  could not confirm final processor time or identity" >&2; exit 1; }
 b=$value
 echo "processor time before and after 10 seconds: $a $b"
 # Keep a partial footprint report out of the RSS fallback.
