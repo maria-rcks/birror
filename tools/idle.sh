@@ -9,11 +9,24 @@ cd "$(dirname "$0")" || exit 1
 own=
 if [ $# -gt 0 ]; then pid=$1; else
   # A birror that already runs is left alone.
-  before=" $(pgrep -x birror | tr '\n' ' ') "
+  # pgrep returns 1 when there are no matches. Other errors leave ownership unknown.
+  before=$(pgrep -x birror) || [ "$?" = 1 ] || exit 1
+  before=" ${before//$'\n'/ } "
   # A bowl instead of the drop, so that nobody takes it for their own birror and quits it.
-  open -g -n birror.app --args -copy YES; sleep 3
-  for p in $(pgrep -x birror); do case "$before" in *" $p "*) ;; *) own=$p;; esac; done
-  pid=$own
+  open -g -n birror.app --args -copy YES || exit 1
+  sleep 3 || exit 1
+  after=$(pgrep -x birror) || { echo "Could not find the launched birror" >&2; exit 1; }
+  pid=
+  for p in $after; do
+    [[ $p =~ ^[1-9][0-9]*$ ]] || exit 1
+    [[ $before == *" $p "* ]] && continue
+    if [[ $pid ]]; then
+      echo "Multiple new birror processes. Leaving them running." >&2
+      exit 1
+    fi
+    pid=$p
+  done
+  own=$pid
 fi
 [ -n "$pid" ] || { echo "it isn't running"; exit 1; }
 trap '[ -z "$own" ] || kill "$own" 2>/dev/null' EXIT
