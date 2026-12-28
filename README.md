@@ -28,3 +28,16 @@ tools/build-mac.sh out/mac   # on Linux, with Blood 0.0.22, LLVM 18 and Python 3
 ## License
 
 [MIT](LICENSE). [ORIGINS.md](ORIGINS.md) lists what was read to write birror, [THIRD-PARTY.md](THIRD-PARTY.md) what is inside the app.
+
+## Portable checks and idle comparison
+
+Run `(cd core && blood test)` with Blood 0.0.22 on Linux. This checks the
+shortcut masks, click interval and event deadlines without loading AppKit.
+Run from that directory to avoid checking the Mac workspace's objc dependency.
+
+On a Mac, leave both apps idle in the same camera state and run
+`tools/idle.sh "$(pgrep -x birror)" "$(pgrep -x 'Hand Mirror')"`.
+Pass one pid per app. The script samples CPU time over a shared ten seconds
+and then reports each memory footprint. It leaves both processes running.
+Linux reports resident memory and coarser ps times, which cannot be compared
+to Activity Monitor's footprint or used to prove zero CPU use.

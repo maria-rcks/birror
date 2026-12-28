@@ -1,7 +1,7 @@
 Package {
     name: "birror"
     entry: "birror.main"
-    deps: [Dep { name: "objc", source: .Blood, allow_ffi: true }]
+    deps: [Dep { name: "core" }, Dep { name: "objc", source: .Blood, allow_ffi: true }]
     ffi: Ffi {
         symbols: ["*"]
         macos: Link { frameworks: ["AppKit", "Carbon", "CoreGraphics", "CoreMedia", "CoreMediaIO", "QuartzCore"] }
