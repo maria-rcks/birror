@@ -6,6 +6,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 w=$(mktemp -d); trap 'rm -rf "$w"' EXIT
 sed -n '
+  s|//.*||
+  s/[[:space:]]*$//
   s/.*@objc_class("\([^"]*\)").*/_OBJC_CLASS_$_\1/p
   /@c_symbol("birror_/!s/.*@c_symbol("\([^"]*\)").*/_\1/p
   s/^ *fn .* = "\([^"]*\)"$/_\1/p
