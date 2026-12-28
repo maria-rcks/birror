@@ -30,11 +30,17 @@ done
 stage=$(mktemp -d ./.birror.XXXXXXXX)
 publishing=
 cleanup() {
-  local app failed=
+  local app failed= retain=
   if [[ $publishing ]]; then
     for app in birror-test.app birror.app; do
       if [[ ! -d $stage/new/$app ]]; then
-        mv "$app" "$stage/new/$app" || failed=1
+        # Files may have been added while this bundle was published.
+        if ! mv "$app" "$stage/new/$app"; then
+          failed=1
+        elif ! check_bundle "$stage/new/$app" "${app%.app}"; then
+          echo "Rolled-back bundle saved in $PWD/$stage/new/$app" >&2
+          retain=1
+        fi
       fi
       if [[ -e $stage/old/$app || -L $stage/old/$app ]]; then
         if [[ -e $app || -L $app ]] || ! mv "$stage/old/$app" "$app"; then
@@ -43,9 +49,10 @@ cleanup() {
       fi
     done
     if [[ $failed ]]; then
-      echo "Could not restore all bundles. Check $stage/old before retrying." >&2
+      echo "Could not restore all bundles. Check $PWD/$stage/old before retrying." >&2
       return 1
     fi
+    if [[ $retain ]]; then return 1; fi
   fi
   rm -rf "$stage"
 }
