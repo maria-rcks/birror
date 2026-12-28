@@ -49,8 +49,9 @@ for when, stream, what in sorted(events, key=lambda e: e[0]):
         if opening: opening['closed'] = True
     elif what in ('window shown', 'camera starts'):
         # Either can be first, because the camera has a queue of its own.
-        # A start logged after a picture belongs to a later run.
-        if 'closed' in opening or what in opening or (what == 'camera starts' and 'first picture' in opening):
+        # A start cannot belong to a camera that already ran or showed a picture.
+        new_run = what == 'camera starts' and ('camera runs' in opening or 'first picture' in opening)
+        if 'closed' in opening or what in opening or new_run:
             finish(opening)
         if not opening:
             # A click belongs to at most one opening. The next may be a shortcut.
