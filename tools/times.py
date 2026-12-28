@@ -37,10 +37,13 @@ for when, pid, what in sorted(events, key=lambda e: e[0]):
         if not opening:
             # A click belongs to at most one opening. The next may be a shortcut.
             click = clicks.pop(pid, None)
-            near = click if click and (when - click).total_seconds() < 1 else None
-            opening.update({'click': near, 'off': stops.get(pid)})
+            opening['click'] = click if click and (when - click).total_seconds() < 1 else None
+        if what == 'camera starts': opening['off'] = stops.pop(pid, None)
         opening[what] = when
-    elif what in ('camera runs', 'first picture') and opening: opening.setdefault(what, when)
+    elif what in ('camera runs', 'first picture'):
+        # A missing start cannot leave the previous stop available for a later run.
+        if what == 'camera runs': stops.pop(pid, None)
+        if opening: opening.setdefault(what, when)
     elif what == 'camera off': finish(opening); stops[pid] = when
     elif what.startswith(('click ignored', 'there is', 'macOS says')):
         if what.startswith('click ignored'): clicks.pop(pid, None)
