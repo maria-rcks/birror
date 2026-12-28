@@ -48,7 +48,7 @@ trap '
     fi
     kill "$pid" || exit 1
   fi
-  if [[ $passed ]]; then echo "RESULT: all good"; fi
+  if [[ $passed ]]; then echo "RESULT: all good" || exit 1; fi
 ' EXIT
 identity=
 spent() {
@@ -83,17 +83,17 @@ a=$value
 sleep 10 || { echo "FAIL  measurement interrupted" >&2; exit 1; }
 spent || { echo "FAIL  could not confirm final processor time or identity" >&2; exit 1; }
 b=$value
-echo "processor time before and after 10 seconds: $a $b"
+echo "processor time before and after 10 seconds: $a $b" || exit 1
 # Keep a partial footprint report out of the RSS fallback.
 if report=$(footprint -p "$pid" 2>/dev/null) && [[ $report == *[![:space:]]* ]]; then
-  printf '%s\n' "$report"
+  printf '%s\n' "$report" || exit 1
 else
   if ! rss=$(ps -o rss= -p "$pid") || [[ ! $rss =~ ^[[:blank:]]*0*[1-9][0-9]*$ ]]; then
     # A missing measurement still leaves the EXIT trap to verify ownership.
     echo "FAIL  could not read resident memory" >&2
     exit 1
   fi
-  echo "$rss KB resident"
+  echo "$rss KB resident" || exit 1
 fi
 if [[ ! $own ]] && ! spent; then
   echo "FAIL  could not confirm process identity after memory measurement" >&2
