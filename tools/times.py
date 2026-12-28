@@ -72,6 +72,7 @@ for when, stream, what in sorted(events, key=lambda e: e[0]):
         if what == "there is a picture, but macOS didn't say since when":
             # The preview proves camera use, but tells us no first-picture time.
             stops.pop(stream, None)
+            if not opening: clicks.pop(stream, None)
             if 'camera starts' not in opening: opening.clear()
         print(f'{when:%d %b %H:%M:%S}  {what}')
 for opening in openings.values(): finish(opening)
