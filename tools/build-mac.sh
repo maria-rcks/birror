@@ -14,6 +14,7 @@ fi
 IFS= read -r -d '' dest < <(realpath -zm -- "$dest")
 IFS= read -r -d '' parent < <(dirname -z -- "$dest")
 IFS= read -r -d '' caller < <(realpath -ze .)
+unset CDPATH
 cd "$(dirname "$0")/.."
 IFS= read -r -d '' repo < <(realpath -ze .)
 if [[ $dest == / || $repo/ == "$dest/"* || $caller/ == "$dest/"* ]]; then
