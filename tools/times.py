@@ -8,7 +8,7 @@ from datetime import datetime
 hours = sys.argv[1] if len(sys.argv) > 1 else '24'
 command = ['log', 'show', '--last', hours + 'h', '--style', 'ndjson', '--predicate', 'eventMessage BEGINSWITH "birror: "']
 events = []
-for line in subprocess.run(command, capture_output=True, text=True, check=True).stdout.splitlines():
+for line in subprocess.run(command, capture_output=True, text=True, check=True).stdout.split('\n'):
     try: e = json.loads(line)
     except ValueError: continue
     # Tests write the same lines, but don't show what a click costs.
