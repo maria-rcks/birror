@@ -5,9 +5,14 @@ classes on the Mac. Fails if a message has no receiver, if a program sends one t
 is listed that no program sends, or if the code reaches a selector by counting from another one: Apple's
 linker sorts them, so that ends at the wrong one."""
 import re, subprocess, sys
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 def out(*command):
-    return subprocess.run(command, capture_output=True, text=True, check=True).stdout
+    try:
+        return subprocess.run(command, stdout=subprocess.PIPE, text=True, check=True).stdout
+    except subprocess.CalledProcessError as error:
+        sys.exit(f'FAIL  {error}')
 
 def split(text):
     """Parameters at the outer level."""
@@ -42,7 +47,6 @@ for line in open(sys_file):
     # Our own classes don't exist while linking.
     for one in who.split():
         if not one[1:].startswith('Birror'): lines.add(f'{one[0]} {one[1:]} {selector} {shape}')
-open(list_file, 'w').write('\n'.join(sorted(lines)) + '\n')
 
 slots, sent = 0, set()
 for o in objects:
@@ -60,5 +64,14 @@ own = {'UTF8String', 'description', 'isKindOfClass:', 'name', 'reason', 'respond
 for s in sorted(sent - listed - own): faults.append(f'{s} is sent but not listed')
 for s in sorted(listed - sent): faults.append(f'{s} is listed but in no program: unused, or removed because the code before it can only fail')
 for f in faults: print('FAIL ', f)
-print(f'{len(lines)} messages listed with their receivers, {slots} selectors in the code, all reached by name' if not faults else f'{len(faults)} faults')
-sys.exit(1 if faults else 0)
+if faults:
+    print(f'{len(faults)} faults')
+    sys.exit(1)
+
+# Keep the previous list intact until the new one has been written in full.
+target = Path(list_file)
+with TemporaryDirectory(dir=target.parent) as folder:
+    staged = Path(folder) / target.name
+    staged.write_text('\n'.join(sorted(lines)) + '\n')
+    staged.replace(target)
+print(f'{len(lines)} messages listed with their receivers, {slots} selectors in the code, all reached by name')
