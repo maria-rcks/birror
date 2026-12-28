@@ -33,7 +33,8 @@ for when, pid, what in sorted(events, key=lambda e: e[0]):
     elif what in ('click opens menu', 'click closes mirror'): clicks.pop(pid, None)
     elif what in ('window shown', 'camera starts'):
         # Either can be first, because the camera has a queue of its own.
-        if what in opening: finish(opening)
+        # A start logged after a picture belongs to a later run.
+        if what in opening or (what == 'camera starts' and 'first picture' in opening): finish(opening)
         if not opening:
             # A click belongs to at most one opening. The next may be a shortcut.
             click = clicks.pop(pid, None)
@@ -41,8 +42,9 @@ for when, pid, what in sorted(events, key=lambda e: e[0]):
         if what == 'camera starts': opening['off'] = stops.pop(pid, None)
         opening[what] = when
     elif what in ('camera runs', 'first picture'):
-        # A missing start cannot leave the previous stop available for a later run.
-        if what == 'camera runs': stops.pop(pid, None)
+        # A picture during an opening proves camera use even if both start logs
+        # are missing. A late picture after camera off has no opening.
+        if what == 'camera runs' or opening: stops.pop(pid, None)
         if opening: opening.setdefault(what, when)
     elif what == 'camera off': finish(opening); stops[pid] = when
     elif what.startswith(('click ignored', 'there is', 'macOS says')):
