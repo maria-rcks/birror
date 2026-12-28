@@ -12,15 +12,19 @@
 unset CDPATH
 cd "$(dirname "$0")" || exit 1
 run() {
-  local log
+  local log status=0
   log=$(mktemp) || exit 1
-  open -g -n -W --stdout "$log" --stderr "$log" birror-test.app --args "$@"
+  open -g -n -W --stdout "$log" --stderr "$log" birror-test.app --args "$@" || status=$?
   cat "$log"
   grep -q "^RESULT: all good" "$log"; local good=$?
   # Usually 6.5 MB. Some days macOS needs over 7 for the bare application object, and nothing of that is
   # birror's.
   heavy=$(awk '/memory after the application object/ { print ($6 > 7) }' "$log")
   rm -f "$log"
+  if [ "$status" -ne 0 ]; then
+    echo "open failed with status $status" >&2
+    exit "$status"
+  fi
   return $good
 }
 if [ "${1:-}" = --show ] || [ "${1:-}" = --formats ] || [ "${1:-}" = --rest ]; then run --permission || exit 1; fi
