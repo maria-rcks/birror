@@ -13,11 +13,15 @@ On an Apple M2 with macOS 27.3, by `link.sh` and `test.sh`:
 - With the camera loaded it waits with 14.8 MB, the camera off and no processor time. After a real picture an earlier version kept 40 MB, nearly all of it macOS's camera code.
 - **In real use, a few times:** the permission question, the picture, closing it, and the camera going off with it. A click elsewhere in another app closes it. The window came 8 to 21 ms after the click. The camera ran after 1.33 s the first time, after 0.16 s when it had rested for 2 seconds, and after 1.24 s when it had rested for 9 minutes.
 
-On Linux, every build checks the size and that each declared call is in the program.
+## Linux size check
+
+With Blood 0.0.22, the cached `objc` package pinned in `package.lock` and LLVM 19.1.7, `tools/build-mac.sh` estimated 140 KB on disk at both `6284fbd` and `a73ba45`, within the 150 KB limit. The app object grew from 158,112 to 158,408 bytes. The linked executable stayed at 105,984 bytes. Each revision produced the same executable hash on two clean builds. All 66 functions and classes were in use and all 324 selector references were reached by name.
+
+The Linux check links against stand-ins for Apple’s libraries. It rounds the executable, icon and property list up to 4 KB blocks and adds 4 KB of overhead. Only `link.sh` on a Mac measures the signed app.
 
 ## How it was measured
 
-Everything on one Apple M2 with macOS 27.3.
+The Mac measurements below come from one Apple M2 with macOS 27.3.
 
 - **Size:** what `du` counts for the whole app, birror's icon included. The 26 MB of Hand Mirror 4 are what the App Store lists for 4.0.6 (25.8 MB). That version wasn't installed or measured.
 - **Memory:** what macOS's `footprint` counts, or the same number asked for by birror's test itself. While waiting, several runs gave 11.4 to 11.6 MB, and 14.8 MB with the camera loaded. The 40 MB after a real picture come from one run of an earlier version, the 43 MB of Hand Mirror 1.6 from one run too. Hand Mirror had shown its picture before: its process had been running for three days and had used 1 minute 51 seconds of processor time, and it uses none while it waits.
