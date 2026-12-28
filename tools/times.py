@@ -64,6 +64,8 @@ for when, stream, what in sorted(events, key=lambda e: e[0]):
         # are missing. A late picture after camera off has no opening.
         if what == 'camera runs' or opening: stops.pop(stream, None)
         if opening: opening.setdefault(what, when)
+        # Don't carry a click past a run whose opening records were lost.
+        elif what == 'camera runs': clicks.pop(stream, None)
     elif what == 'camera off': finish(opening); stops[stream] = when
     elif what.startswith(('click ignored', 'there is', 'macOS says')):
         if what.startswith('click ignored'): clicks.pop(stream, None)
