@@ -77,9 +77,11 @@ sleep 10 || { echo "FAIL  measurement interrupted" >&2; exit 1; }
 spent || { own=; echo "FAIL  could not confirm final processor time or identity" >&2; exit 1; }
 b=$value
 echo "processor time before and after 10 seconds: $a $b"
-# macOS's own account of the memory, by kind.
-if ! footprint -p "$pid" 2>/dev/null; then
-  if ! rss=$(ps -o rss= -p "$pid") || [[ ! $rss =~ ^[[:blank:]]*[0-9]+$ ]]; then
+# Keep a partial footprint report out of the RSS fallback.
+if report=$(footprint -p "$pid" 2>/dev/null) && [[ $report == *[![:space:]]* ]]; then
+  printf '%s\n' "$report"
+else
+  if ! rss=$(ps -o rss= -p "$pid") || [[ ! $rss =~ ^[[:blank:]]*0*[1-9][0-9]*$ ]]; then
     own=
     echo "FAIL  could not read resident memory" >&2
     exit 1
