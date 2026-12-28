@@ -30,6 +30,7 @@ def kind(blood):
 
 sys_file, list_file, *objects = sys.argv[1:]
 faults, listed, lines = [], set(), set()
+shapes = {}
 for line in open(sys_file):
     declaration, _, comment = line.partition('//')
     m = re.search(r'@objc\("([^"]+)"\)\s+fn\s+(\w+)\((.*)$', declaration)
@@ -46,9 +47,19 @@ for line in open(sys_file):
     if not receivers or not all(re.fullmatch(r'[+-]\w+', one) for one in receivers):
         faults.append(f'{name}: nobody is named who gets {selector}')
     shape = kind(back) + ''.join(kind(p.split(':', 1)[1]) for p in params[1:])
-    # Our own classes don't exist while linking.
     for one in receivers:
-        if not one[1:].startswith('Birror'): lines.add(f'{one[0]} {one[1:]} {selector} {shape}')
+        # Our own classes don't exist while linking.
+        if one[1:].startswith('Birror'): continue
+        key = (one, selector)
+        previous = shapes.get(key)
+        # Like messages.m, allow callers to ignore a result. Keep the known return type.
+        if previous and previous != shape and (
+            previous[1:] != shape[1:] or 'v' not in (previous[0], shape[0])
+        ):
+            faults.append(f'{name}: {one} {selector} has conflicting shapes {previous} and {shape}')
+        elif not previous or previous[0] == 'v':
+            shapes[key] = shape
+        lines.add(f'{one[0]} {one[1:]} {selector} {shape}')
 
 slots, sent = 0, set()
 for o in objects:
