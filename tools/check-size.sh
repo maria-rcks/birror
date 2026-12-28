@@ -15,7 +15,7 @@ files=("$w/birror" "$dir/Info.plist")
 if [ -f "$dir/birror.icns" ]; then files+=("$dir/birror.icns"); fi
 kb=4
 for file in "${files[@]}"; do
-  bytes=$(stat -c %s "$file")
+  bytes=$(stat -Lc %s "$file")
   kb=$(( kb + (bytes + 4095) / 4096 * 4 ))
 done
 echo "birror.app: about $kb KB on disk, 150 allowed"
