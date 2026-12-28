@@ -8,9 +8,9 @@ from datetime import datetime
 hours = sys.argv[1] if len(sys.argv) > 1 else '24'
 command = ['log', 'show', '--last', hours + 'h', '--style', 'ndjson', '--predicate', 'eventMessage BEGINSWITH "birror: "']
 events = []
-for line in subprocess.run(command, capture_output=True, text=True, check=True).stdout.split('\n'):
+for line in subprocess.run(command, capture_output=True, check=True).stdout.split(b'\n'):
     try:
-        e = json.loads(line)
+        e = json.loads(line.decode('utf-8'))
         if not isinstance(e, dict): continue
         path, message = e['processImagePath'], e['eventMessage']
         when = datetime.strptime(e['timestamp'], '%Y-%m-%d %H:%M:%S.%f%z')
