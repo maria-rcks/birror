@@ -40,11 +40,16 @@ def finish(opening):
 for when, pid, what in sorted(events, key=lambda e: e[0]):
     opening = openings.setdefault(pid, {})
     if what == 'click': clicks[pid] = when
-    elif what in ('click opens menu', 'click closes mirror'): clicks.pop(pid, None)
+    elif what == 'click opens menu': clicks.pop(pid, None)
+    elif what in ('click closes mirror', 'click elsewhere'):
+        clicks.pop(pid, None)
+        # The camera may still report on this opening before the next one begins.
+        if opening: opening['closed'] = True
     elif what in ('window shown', 'camera starts'):
         # Either can be first, because the camera has a queue of its own.
         # A start logged after a picture belongs to a later run.
-        if what in opening or (what == 'camera starts' and 'first picture' in opening): finish(opening)
+        if 'closed' in opening or what in opening or (what == 'camera starts' and 'first picture' in opening):
+            finish(opening)
         if not opening:
             # A click belongs to at most one opening. The next may be a shortcut.
             click = clicks.pop(pid, None)
