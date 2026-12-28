@@ -10,7 +10,9 @@ if [[ -L $dest || -e $dest && ! -d $dest || ${dest##*/} == . || ${dest##*/} == .
   echo "Expected an output directory, not a link or file: $dest" >&2
   exit 1
 fi
-dest=$(realpath -m -- "$dest")
+# Command substitution would strip trailing newlines from either path.
+IFS= read -r -d '' dest < <(realpath -zm -- "$dest")
+IFS= read -r -d '' parent < <(dirname -z -- "$dest")
 caller=$(pwd -P)
 cd "$(dirname "$0")/.."
 if [[ $dest == / || $(pwd -P)/ == "$dest/"* || $caller/ == "$dest/"* ]]; then
@@ -33,7 +35,6 @@ if [[ -d $dest ]]; then
 fi
 w=$(mktemp -d); trap 'rm -rf "$w"' EXIT
 # Keep both moves on the destination filesystem. Never clean up the only good copy.
-parent=$(dirname "$dest")
 mkdir -p "$parent"
 stage=$(mktemp -d "$parent/.birror.XXXXXXXX")
 out=$stage/new
