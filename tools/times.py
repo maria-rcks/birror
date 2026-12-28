@@ -49,14 +49,16 @@ for when, stream, what in sorted(events, key=lambda e: e[0]):
         if opening: opening['closed'] = True
     elif what in ('window shown', 'camera starts'):
         # Either can be first, because the camera has a queue of its own.
+        # A fresh click followed by either event starts another opening even
+        # if the previous one lost its close and the other event.
+        click = clicks.pop(stream, None)
+        if click and (when - click).total_seconds() >= 1: click = None
         # A start cannot belong to a camera that already ran or showed a picture.
         new_run = what == 'camera starts' and ('camera runs' in opening or 'first picture' in opening)
-        if 'closed' in opening or what in opening or new_run:
+        if click or 'closed' in opening or what in opening or new_run:
             finish(opening)
         if not opening:
-            # A click belongs to at most one opening. The next may be a shortcut.
-            click = clicks.pop(stream, None)
-            opening['click'] = click if click and (when - click).total_seconds() < 1 else None
+            opening['click'] = click
         if what == 'camera starts': opening['off'] = stops.pop(stream, None)
         opening[what] = when
     elif what in ('camera runs', 'first picture'):
