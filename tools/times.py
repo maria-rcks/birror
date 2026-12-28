@@ -9,11 +9,20 @@ hours = sys.argv[1] if len(sys.argv) > 1 else '24'
 command = ['log', 'show', '--last', hours + 'h', '--style', 'ndjson', '--predicate', 'eventMessage BEGINSWITH "birror: "']
 events = []
 for line in subprocess.run(command, capture_output=True, text=True, check=True).stdout.split('\n'):
-    try: e = json.loads(line)
-    except ValueError: continue
+    try:
+        e = json.loads(line)
+        if not isinstance(e, dict): continue
+        path, message = e['processImagePath'], e['eventMessage']
+        when = datetime.strptime(e['timestamp'], '%Y-%m-%d %H:%M:%S.%f%z')
+    except (KeyError, TypeError, ValueError):
+        continue
     # Tests write the same lines, but don't show what a click costs.
-    if e.get('processImagePath', '').endswith('/birror') and 'eventMessage' in e:
-        events.append((datetime.strptime(e['timestamp'], '%Y-%m-%d %H:%M:%S.%f%z'), e.get('processID'), e['eventMessage'].removeprefix('birror: ')))
+    if not isinstance(path, str) or not path.endswith('/birror') or not isinstance(message, str): continue
+    pid = e.get('processID')
+    if 'processID' in e and not (type(pid) is int and pid > 0 or
+                                 isinstance(pid, str) and pid.isascii() and pid.isdecimal() and pid.strip('0')):
+        continue
+    events.append((when, pid, message.removeprefix('birror: ')))
 
 def ms(a, b): return f'{(b - a).total_seconds() * 1000:6.0f} ms' if a and b else '        -'
 
