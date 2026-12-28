@@ -12,7 +12,8 @@
 unset CDPATH
 cd "$(dirname "$0")" || exit 1
 run() {
-  local log; log=$(mktemp)
+  local log
+  log=$(mktemp) || exit 1
   open -g -n -W --stdout "$log" --stderr "$log" birror-test.app --args "$@"
   cat "$log"
   grep -q "^RESULT: all good" "$log"; local good=$?

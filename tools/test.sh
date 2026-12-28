@@ -4,7 +4,8 @@
 # because an icon that leaves makes macOS arrange the others again, which would count as work.
 unset CDPATH
 cd "$(dirname "$0")" || exit 1
-w=$(mktemp -d); trap 'rm -rf "$w"' EXIT
+w=$(mktemp -d) || exit 1
+trap 'rm -rf "$w"' EXIT
 ./run.sh --test --stay 18 > "$w/1" 2>&1 & a=$!
 ./run.sh --plain --stay 18 > "$w/2" 2>&1 & b=$!
 ./idle.sh > "$w/3" 2>&1 & c=$!
