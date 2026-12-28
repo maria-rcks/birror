@@ -9,7 +9,8 @@
 #   ./run.sh --formats 120     starts it with each of its sizes, always after 120 seconds of rest
 # These three need the camera permission: open birror.app once and click its icon.
 # --stay N after --test or --plain keeps the icon there until N seconds after the start.
-cd "$(dirname "$0")"
+unset CDPATH
+cd "$(dirname "$0")" || exit 1
 run() {
   local log; log=$(mktemp)
   open -g -n -W --stdout "$log" --stderr "$log" birror-test.app --args "$@"

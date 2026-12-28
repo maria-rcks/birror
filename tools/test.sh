@@ -2,7 +2,8 @@
 # All quiet tests at the same time, about 19 seconds, printed one after another: no window, no focus,
 # camera off. Three icons are in the menu bar meanwhile, one drop and two bowls. They come at the start and go at the end,
 # because an icon that leaves makes macOS arrange the others again, which would count as work.
-cd "$(dirname "$0")"
+unset CDPATH
+cd "$(dirname "$0")" || exit 1
 w=$(mktemp -d); trap 'rm -rf "$w"' EXIT
 ./run.sh --test --stay 18 > "$w/1" 2>&1 & a=$!
 ./run.sh --plain --stay 18 > "$w/2" 2>&1 & b=$!

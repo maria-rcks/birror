@@ -4,7 +4,8 @@
 # argument measures that one instead and leaves it running:
 #   ./idle.sh             birror
 #   ./idle.sh "$(pgrep -x 'Hand Mirror')"
-cd "$(dirname "$0")"
+unset CDPATH
+cd "$(dirname "$0")" || exit 1
 own=
 if [ $# -gt 0 ]; then pid=$1; else
   # A birror that already runs is left alone.

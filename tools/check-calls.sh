@@ -3,6 +3,7 @@
 # uses, or one the optimiser removed because the code before it can only fail. messages.py does the same
 # for messages.
 set -euo pipefail
+unset CDPATH
 cd "$(dirname "$0")/.."
 w=$(mktemp -d); trap 'rm -rf "$w"' EXIT
 sed -n '
