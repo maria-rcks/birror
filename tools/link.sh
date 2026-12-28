@@ -4,6 +4,7 @@
 #   ./link.sh 2   makes an update, to see whether macOS keeps the permission
 # Fails if a message in app/sys.blood does not fit the real classes here, or if birror.app takes more than 150 KB on disk.
 set -eu
+unset CDPATH
 cd "$(dirname "$0")"
 clang -fobjc-arc -mmacosx-version-min=15.0 messages.m -framework Foundation -framework AppKit \
   -framework AVFoundation -framework QuartzCore -framework ServiceManagement -o messages
