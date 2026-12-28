@@ -38,9 +38,11 @@ fi
 # Recheck even on interruption. The original process may have exited and its
 # PID may now belong to a different copy.
 passed=
+newline=$'\n'
 trap '
   if [[ $own ]]; then
-    if ! command_line=$(ps -ww -o command= -p "$pid") || [[ $command_line != *"$own" ]]; then
+    if ! command_line=$(ps -ww -o command= -p "$pid") ||
+       [[ $command_line == *"$newline"* || $command_line != *"$own" ]]; then
       echo "FAIL  could not confirm the launched copy. Leaving PID $pid alone." >&2
       exit 1
     fi
@@ -53,7 +55,7 @@ spent() {
   local row current command_line
   if [[ $own ]]; then
     command_line=$(ps -ww -o command= -p "$pid") || return 1
-    [[ $command_line == *"$own" ]] || return 1
+    [[ $command_line != *"$newline"* && $command_line == *"$own" ]] || return 1
     row=$(LC_ALL=C ps -o time= -p "$pid") || return 1
   else
     # A PID can be reused. Read the start time and executable in the same
@@ -82,7 +84,7 @@ if report=$(footprint -p "$pid" 2>/dev/null) && [[ $report == *[![:space:]]* ]];
   printf '%s\n' "$report"
 else
   if ! rss=$(ps -o rss= -p "$pid") || [[ ! $rss =~ ^[[:blank:]]*0*[1-9][0-9]*$ ]]; then
-    own=
+    # A missing measurement still leaves the EXIT trap to verify ownership.
     echo "FAIL  could not read resident memory" >&2
     exit 1
   fi
