@@ -12,10 +12,10 @@
 unset CDPATH
 cd "$(dirname "$0")" || exit 1
 run() {
-  local log status=0
+  local log status=0 report_status=0
   log=$(mktemp) || exit 1
   open -g -n -W --stdout "$log" --stderr "$log" birror-test.app --args "$@" || status=$?
-  cat "$log"
+  cat "$log" || report_status=$?
   # Only retry the startup budget in prove(). Memory is printed in truncated
   # tenths, so even a sample printed as 12.0 MB can be over the limit.
   result=$(LC_ALL=C awk '
@@ -38,6 +38,7 @@ run() {
     echo "open failed with status $status" >&2
     exit "$status"
   fi
+  [ "$report_status" = 0 ] || exit "$report_status"
   [ "$result" = pass ]
 }
 if [ "${1:-}" = --show ] || [ "${1:-}" = --formats ] || [ "${1:-}" = --rest ]; then run --permission || exit 1; fi
@@ -45,5 +46,5 @@ if [ $# = 0 ]; then set -- --test; fi
 run "$@" && exit 0
 [ "$result" = retry ] || exit 1
 case $1 in --test|--plain|--show) ;; *) exit 1 ;; esac
-echo "== once more, because AppKit alone took over 7 MB"
+echo "== once more, because AppKit alone took over 7 MB" || exit 1
 run "$@"
