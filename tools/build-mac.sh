@@ -10,12 +10,13 @@ if [[ -L $dest || -e $dest && ! -d $dest || ${dest##*/} == . || ${dest##*/} == .
   echo "Expected an output directory, not a link or file: $dest" >&2
   exit 1
 fi
-# Command substitution would strip trailing newlines from either path.
+# Command substitution would strip trailing newlines from these paths.
 IFS= read -r -d '' dest < <(realpath -zm -- "$dest")
 IFS= read -r -d '' parent < <(dirname -z -- "$dest")
-caller=$(pwd -P)
+IFS= read -r -d '' caller < <(realpath -ze .)
 cd "$(dirname "$0")/.."
-if [[ $dest == / || $(pwd -P)/ == "$dest/"* || $caller/ == "$dest/"* ]]; then
+IFS= read -r -d '' repo < <(realpath -ze .)
+if [[ $dest == / || $repo/ == "$dest/"* || $caller/ == "$dest/"* ]]; then
   echo "Refusing to replace $dest" >&2
   exit 1
 fi
