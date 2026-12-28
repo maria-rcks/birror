@@ -48,6 +48,7 @@ priv fn click_icon() needs { Mac, std.Unsafe, objc.BlockRuntime } {
         Mac.kind(event) == 3 || (Mac.kind(event) == 1 && (Mac.flags(event) & 262144) != 0)
     } else { false }
     if second {
+        Mac.log(5, c"birror: click opens menu")
         let button = Mac.button(thing(ITEM))
         let _ = Mac.pop_up(build_menu(), .None, Point { x: 0.0, y: Mac.frame(button).h + 5.0 }, button)
         return
@@ -57,6 +58,7 @@ priv fn click_icon() needs { Mac, std.Unsafe, objc.BlockRuntime } {
         Mac.log(5, c"birror: click ignored: it closed the mirror already")
         return
     }
+    if is(OPEN) { Mac.log(5, c"birror: click closes mirror") }
     toggle()
 }
 

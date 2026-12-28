@@ -30,6 +30,7 @@ def finish(opening):
 for when, pid, what in sorted(events, key=lambda e: e[0]):
     opening = openings.setdefault(pid, {})
     if what == 'click': clicks[pid] = when
+    elif what in ('click opens menu', 'click closes mirror'): clicks.pop(pid, None)
     elif what in ('window shown', 'camera starts'):
         # Either can be first, because the camera has a queue of its own.
         if what in opening: finish(opening)
