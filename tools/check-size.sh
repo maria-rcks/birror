@@ -10,9 +10,13 @@ w=$(mktemp -d); trap 'rm -rf "$w"' EXIT
   printf ' ]\n...\n'
 } > "$w/all.tbd"
 ld64.lld -arch arm64 -platform_version macos 15.0 15.0 -dead_strip -x -o "$w/birror" "$dir/birror.o" "$w/all.tbd"
-# A disk hands out blocks of 4 KB. The last two are the seal over the files, and the folder's own.
-blocks() { echo $(( ($(stat -c %s "$1") + 4095) / 4096 * 4 )); }
-kb=$(( $(blocks "$w/birror") + $(blocks "$dir/Info.plist") + 4 ))
-if [ -f "$dir/birror.icns" ]; then kb=$(( kb + $(blocks "$dir/birror.icns") )); fi
+# Allow 4 KB of overhead and round each file up to a full 4 KB block.
+files=("$w/birror" "$dir/Info.plist")
+if [ -f "$dir/birror.icns" ]; then files+=("$dir/birror.icns"); fi
+kb=4
+for file in "${files[@]}"; do
+  bytes=$(stat -c %s "$file")
+  kb=$(( kb + (bytes + 4095) / 4096 * 4 ))
+done
 echo "birror.app: about $kb KB on disk, 150 allowed"
 [ $kb -le 150 ]
