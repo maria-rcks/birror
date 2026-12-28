@@ -23,7 +23,7 @@ if [[ $dest == / || $repo/ == "$dest/"* || $caller/ == "$dest/"* ]]; then
 fi
 check_output() (
   set -o pipefail
-  local nonempty entry
+  local nonempty entry known
   nonempty=$(find "$1" -mindepth 1 -maxdepth 1 -printf x -quit)
   if [[ -L $1 || ! -d $1 || $nonempty && (
       -L $1/birror.o || ! -f $1/birror.o || -L $1/link.sh || ! -f $1/link.sh ) ]]; then
@@ -31,23 +31,32 @@ check_output() (
     exit 1
   fi
   # Only discard files and directories produced by this script or link.sh.
-  find "$1" -mindepth 1 -printf '%y:%P\0' | while IFS= read -r -d '' entry; do
+  find "$1" -depth -mindepth 1 -printf '%y:%P\0' | while IFS= read -r -d '' entry; do
+    known=
     case "$entry" in
-      f:birror.o|f:birror-test.o|f:Info.plist|f:birror.icns|f:messages|f:messages.m|f:messages.txt) continue ;;
-      f:link.sh|f:run.sh|f:idle.sh|f:test.sh|f:times.py) continue ;;
-      d:birror.app|d:birror-test.app) continue ;;
-      f:birror.app/Contents/MacOS/birror|f:birror-test.app/Contents/MacOS/birror-test) continue ;;
+      f:birror.o|f:birror-test.o|f:Info.plist|f:birror.icns|f:messages|f:messages.m|f:messages.txt) known=1 ;;
+      f:link.sh|f:run.sh|f:idle.sh|f:test.sh|f:times.py) known=1 ;;
+      d:birror.app|d:birror-test.app) known=1 ;;
+      f:birror.app/Contents/MacOS/birror|f:birror-test.app/Contents/MacOS/birror-test) known=1 ;;
       d:birror.app/*|d:birror-test.app/*)
         case "${entry#*/}" in
-          Contents|Contents/MacOS|Contents/Resources|Contents/_CodeSignature) continue ;;
+          Contents|Contents/MacOS|Contents/Resources|Contents/_CodeSignature) known=1 ;;
         esac ;;
       f:birror.app/*|f:birror-test.app/*)
         case "${entry#*/}" in
-          Contents/Info.plist|Contents/Resources/birror.icns|Contents/_CodeSignature/CodeResources) continue ;;
+          Contents/Info.plist|Contents/Resources/birror.icns|Contents/_CodeSignature/CodeResources) known=1 ;;
         esac ;;
     esac
-    printf 'Refusing to replace unexpected entry: %q\n' "$dest/${entry#*:}" >&2
-    exit 1
+    if [[ ! $known ]]; then
+      printf 'Refusing to replace unexpected entry: %q\n' "$1/${entry#*:}" >&2
+      exit 1
+    fi
+    if [[ ${2:-} == discard ]]; then
+      case "$entry" in
+        f:*) rm -- "$1/${entry#*:}" || exit 1 ;;
+        d:*) rmdir -- "$1/${entry#*:}" || exit 1 ;;
+      esac
+    fi
   done
 )
 previous=
@@ -67,8 +76,16 @@ cleanup() {
       echo "Could not restore $dest. Previous build saved in $stage/old" >&2
       return 1
     fi
+  elif [[ -e $stage/old || -L $stage/old ]]; then
+    # Writers can still hold the old directory open after publication.
+    # Recheck it, then remove only recognized files and empty directories.
+    if ! check_output "$stage/old" || ! check_output "$stage/old" discard || ! rmdir "$stage/old"; then
+      echo "New build published. Previous output retained in $stage/old" >&2
+      return 1
+    fi
   fi
-  rm -rf "$stage"
+  rm -rf "$out"
+  rmdir "$stage"
 }
 trap cleanup EXIT
 mkdir "$out"
