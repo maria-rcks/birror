@@ -59,7 +59,10 @@ blood pkg fetch >/dev/null
 # as `blood build --strip-blame` would, which can't write IR. The test keeps the places.
 unplace() {
   sed -Ei '/^declare/!s/(@__blood_trap_[a-z_]+\(ptr )(nonnull )?@\.site_[A-Za-z0-9_.-]+/\1@birror_place/' "$1"/*.ll
-  for f in $(grep -l '@birror_place' "$1"/*.ll); do echo '@birror_place = external hidden constant { i32, i32 }' >> "$f"; done
+  local f
+  while IFS= read -r -d '' f; do
+    echo '@birror_place = external hidden constant { i32, i32 }' >> "$f"
+  done < <(grep -lZ '@birror_place' "$1"/*.ll)
   cat > "$1/place.ll" <<'END'
 @.birror_name = private constant [7 x i8] c"birror\00"
 @birror_place = hidden constant { i32, i32 } { i32 trunc (i64 sub (i64 ptrtoint (ptr @.birror_name to i64), i64 ptrtoint (ptr @birror_place to i64)) to i32), i32 0 }
