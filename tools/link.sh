@@ -36,17 +36,13 @@ done
 stage=$(mktemp -d ./.birror.XXXXXXXX)
 publishing=
 cleanup() {
-  local app failed= retain=
+  local app failed= retain= discard=$stage/old label="Previous bundle"
   if [[ $publishing ]]; then
+    discard=$stage/new
+    label="Rolled-back bundle"
     for app in birror-test.app birror.app; do
       if [[ ! -d $stage/new/$app ]]; then
-        # Files may have been added while this bundle was published.
-        if ! mv "$app" "$stage/new/$app"; then
-          failed=1
-        elif ! check_bundle "$stage/new/$app" "${app%.app}"; then
-          echo "Rolled-back bundle saved in $PWD/$stage/new/$app" >&2
-          retain=1
-        fi
+        mv "$app" "$stage/new/$app" || failed=1
       fi
       if [[ -e $stage/old/$app || -L $stage/old/$app ]]; then
         if [[ -e $app || -L $app ]] || ! mv "$stage/old/$app" "$app"; then
@@ -55,24 +51,24 @@ cleanup() {
       fi
     done
     if [[ $failed ]]; then
-      echo "Could not restore all bundles. Check $PWD/$stage/old before retrying." >&2
+      echo "Could not restore all bundles. Check $PWD/$stage/old and $PWD/$stage/new before retrying." >&2
       return 1
     fi
-    if [[ $retain ]]; then return 1; fi
-  elif [[ -d $stage/old ]]; then
-    # A writer can still have an old bundle open after both moves. Check
-    # again, then remove only known files and empty directories.
+  fi
+  # A writer may still hold a bundle open during publication or rollback.
+  # Check after all moves, then remove only known files and empty directories.
+  if [[ -d $discard ]]; then
     for app in birror.app birror-test.app; do
-      if [[ -e $stage/old/$app || -L $stage/old/$app ]]; then
-        if ! check_bundle "$stage/old/$app" "${app%.app}" ||
-           ! check_bundle "$stage/old/$app" "${app%.app}" discard; then
-          echo "Previous bundle retained in $PWD/$stage/old/$app" >&2
+      if [[ -e $discard/$app || -L $discard/$app ]]; then
+        if ! check_bundle "$discard/$app" "${app%.app}" ||
+           ! check_bundle "$discard/$app" "${app%.app}" discard; then
+          echo "$label retained in $PWD/$discard/$app" >&2
           retain=1
         fi
       fi
     done
     if [[ $retain ]]; then return 1; fi
-    rmdir "$stage/old" || return 1
+    rmdir "$discard" || return 1
   fi
   rm -rf "$stage"
 }
