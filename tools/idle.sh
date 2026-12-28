@@ -7,7 +7,10 @@
 unset CDPATH
 cd "$(dirname "$0")" || exit 1
 own=
-if [ $# -gt 0 ]; then pid=$1; else
+if [ $# -gt 0 ]; then
+  [[ $# == 1 && $1 =~ ^[1-9][0-9]*$ ]] || { echo "Expected one positive process id" >&2; exit 1; }
+  pid=$1
+else
   # A birror that already runs is left alone.
   # pgrep returns 1 when there are no matches. Other errors leave ownership unknown.
   before=$(pgrep -x birror) || [ "$?" = 1 ] || exit 1
@@ -30,10 +33,24 @@ if [ $# -gt 0 ]; then pid=$1; else
 fi
 [ -n "$pid" ] || { echo "it isn't running"; exit 1; }
 trap '[ -z "$own" ] || kill "$own" 2>/dev/null' EXIT
-spent() { ps -o time= -p "$pid" | tr -d ' '; }
-a=$(spent); sleep 10; b=$(spent)
-if [ -z "$a" ] || [ -z "$b" ]; then own=; echo "FAIL  somebody ended it while it was measured, so there is no result"; exit 1; fi
+spent() {
+  local value
+  value=$(ps -o time= -p "$pid") || return 1
+  value=${value// /}
+  [[ -n $value && $value != *$'\n'* ]] || return 1
+  echo "$value"
+}
+a=$(spent) || { own=; echo "FAIL  could not read initial processor time" >&2; exit 1; }
+sleep 10 || { echo "FAIL  measurement interrupted" >&2; exit 1; }
+b=$(spent) || { own=; echo "FAIL  could not read final processor time" >&2; exit 1; }
 echo "processor time before and after 10 seconds: $a $b"
 # macOS's own account of the memory, by kind.
-footprint -p "$pid" 2>/dev/null || echo "$(ps -o rss= -p "$pid") KB resident"
+if ! footprint -p "$pid" 2>/dev/null; then
+  if ! rss=$(ps -o rss= -p "$pid") || [[ ! $rss =~ ^[[:blank:]]*[0-9]+$ ]]; then
+    own=
+    echo "FAIL  could not read resident memory" >&2
+    exit 1
+  fi
+  echo "$rss KB resident"
+fi
 [ "$a" = "$b" ] && echo "RESULT: all good" || { echo "FAIL  it worked while waiting"; exit 1; }
