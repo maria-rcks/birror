@@ -31,10 +31,11 @@ def kind(blood):
 sys_file, list_file, *objects = sys.argv[1:]
 faults, listed, lines = [], set(), set()
 for line in open(sys_file):
-    m = re.search(r'@objc\("([^"]+)"\) fn (\w+)\((.*)$', line)
+    declaration, _, comment = line.partition('//')
+    m = re.search(r'@objc\("([^"]+)"\)\s+fn\s+(\w+)\((.*)$', declaration)
     if not m: continue
-    selector, name, tail = m.groups()
-    code, _, who = tail.partition(' // ')
+    selector, name, code = m.groups()
+    receivers = comment.split()
     depth, end = 1, 0
     while depth:
         depth += {'(': 1, ')': -1}.get(code[end], 0); end += 1
@@ -42,10 +43,11 @@ for line in open(sys_file):
     back = code[end:].strip().removeprefix('->').strip()
     listed.add(selector)
     if selector.count(':') != len(params) - 1: faults.append(f'{name}: {selector} takes {selector.count(":")} values, {len(params) - 1} are declared')
-    if not re.fullmatch(r'([+-]\w+ ?)+', who.strip()): faults.append(f'{name}: nobody is named who gets {selector}')
+    if not receivers or not all(re.fullmatch(r'[+-]\w+', one) for one in receivers):
+        faults.append(f'{name}: nobody is named who gets {selector}')
     shape = kind(back) + ''.join(kind(p.split(':', 1)[1]) for p in params[1:])
     # Our own classes don't exist while linking.
-    for one in who.split():
+    for one in receivers:
         if not one[1:].startswith('Birror'): lines.add(f'{one[0]} {one[1:]} {selector} {shape}')
 
 slots, sent = 0, set()
