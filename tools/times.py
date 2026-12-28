@@ -33,12 +33,15 @@ for when, pid, what in sorted(events, key=lambda e: e[0]):
     elif what in ('window shown', 'camera starts'):
         # Either can be first, because the camera has a queue of its own.
         if what in opening: finish(opening)
-        # The shortcut opens the mirror too, and then the last click was some other time.
-        click = clicks.get(pid)
-        near = click if click and (when - click).total_seconds() < 1 else None
-        if not opening: opening.update({'click': near, 'off': stops.get(pid)})
+        if not opening:
+            # A click belongs to at most one opening. The next may be a shortcut.
+            click = clicks.pop(pid, None)
+            near = click if click and (when - click).total_seconds() < 1 else None
+            opening.update({'click': near, 'off': stops.get(pid)})
         opening[what] = when
     elif what in ('camera runs', 'first picture') and opening: opening.setdefault(what, when)
     elif what == 'camera off': finish(opening); stops[pid] = when
-    elif what.startswith(('click ignored', 'there is', 'macOS says')): print(f'{when:%d %b %H:%M:%S}  {what}')
+    elif what.startswith(('click ignored', 'there is', 'macOS says')):
+        if what.startswith('click ignored'): clicks.pop(pid, None)
+        print(f'{when:%d %b %H:%M:%S}  {what}')
 for opening in openings.values(): finish(opening)
