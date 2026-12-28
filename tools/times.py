@@ -19,9 +19,10 @@ for line in subprocess.run(command, capture_output=True, text=True, check=True).
     # Tests write the same lines, but don't show what a click costs.
     if not isinstance(path, str) or not path.endswith('/birror') or not isinstance(message, str): continue
     pid = e.get('processID')
-    if 'processID' in e and not (type(pid) is int and pid > 0 or
-                                 isinstance(pid, str) and pid.isascii() and pid.isdecimal() and pid.strip('0')):
-        continue
+    if 'processID' in e:
+        if type(pid) not in (int, str): continue
+        pid = str(pid).lstrip('0')
+        if not pid.isascii() or not pid.isdecimal(): continue
     events.append((when, pid, message.removeprefix('birror: ')))
 
 def ms(a, b): return f'{(b - a).total_seconds() * 1000:6.0f} ms' if a and b else '        -'
