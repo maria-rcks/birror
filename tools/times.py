@@ -61,6 +61,10 @@ for when, stream, what in sorted(events, key=lambda e: e[0]):
         if what == 'camera starts': opening['off'] = stops.pop(stream, None)
         opening[what] = when
     elif what in ('camera runs', 'first picture'):
+        # The first run may be a late report for the previous opening. A
+        # second run after a new click belongs to a different opening.
+        if what == 'camera runs' and what in opening and stream in clicks:
+            finish(opening)
         # A picture during an opening proves camera use even if both start logs
         # are missing. A late picture after camera off has no opening.
         if what == 'camera runs' or opening: stops.pop(stream, None)
