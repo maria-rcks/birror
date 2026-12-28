@@ -16,20 +16,34 @@ run() {
   log=$(mktemp) || exit 1
   open -g -n -W --stdout "$log" --stderr "$log" birror-test.app --args "$@" || status=$?
   cat "$log"
-  grep -q "^RESULT: all good" "$log"; local good=$?
-  # Usually 6.5 MB. Some days macOS needs over 7 for the bare application object, and nothing of that is
-  # birror's.
-  heavy=$(awk '/memory after the application object/ { print ($6 > 7) }' "$log")
+  # Only retry the startup budget in prove(). Memory is printed in truncated
+  # tenths, so even a sample printed as 12.0 MB can be over the limit.
+  result=$(LC_ALL=C awk '
+    /^RESULT:/ { results++ }
+    /^RESULT: all good$/ { good++ }
+    /^RESULT: 1 failed$/ { single++ }
+    /^FAIL/ { failures++ }
+    /memory after the application object/ { samples++ }
+    /^      memory after the application object: [0-9]+[.][0-9] MB$/ { heavy = ($6 > 7) }
+    /MB while waiting, 12 allowed$/ { budgets++ }
+    /^FAIL  [0-9]+[.][0-9] MB while waiting, 12 allowed$/ { over = ($2 >= 12) }
+    END {
+      if (results == 1 && good && !failures) print "pass"
+      else if (results == 1 && single && failures == 1 && budgets == 1 && over && samples == 1 && heavy)
+        print "retry"
+    }
+  ' "$log") || result=
   rm -f "$log"
   if [ "$status" -ne 0 ]; then
     echo "open failed with status $status" >&2
     exit "$status"
   fi
-  return $good
+  [ "$result" = pass ]
 }
 if [ "${1:-}" = --show ] || [ "${1:-}" = --formats ] || [ "${1:-}" = --rest ]; then run --permission || exit 1; fi
 if [ $# = 0 ]; then set -- --test; fi
 run "$@" && exit 0
-[ "$heavy" = 1 ] || exit 1
+[ "$result" = retry ] || exit 1
+case $1 in --test|--plain|--show) ;; *) exit 1 ;; esac
 echo "== once more, because AppKit alone took over 7 MB"
 run "$@"
