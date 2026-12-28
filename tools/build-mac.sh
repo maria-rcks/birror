@@ -17,14 +17,19 @@ if [[ $dest == / || $(pwd -P)/ == "$dest/"* || $caller/ == "$dest/"* ]]; then
   echo "Refusing to replace $dest" >&2
   exit 1
 fi
-previous=
-if [[ -d $dest ]]; then
-  previous=$(stat -c '%d:%i:%z' "$dest")
-  nonempty=$(find "$dest" -mindepth 1 -maxdepth 1 -printf x -quit)
-  if [[ $nonempty && ! ( -f $dest/birror.o && -f $dest/link.sh ) ]]; then
+check_output() {
+  local nonempty
+  nonempty=$(find "$1" -mindepth 1 -maxdepth 1 -printf x -quit)
+  if [[ -L $1 || ! -d $1 || $nonempty && (
+      -L $1/birror.o || ! -f $1/birror.o || -L $1/link.sh || ! -f $1/link.sh ) ]]; then
     echo "Expected an empty directory or a previous birror build: $dest" >&2
     exit 1
   fi
+}
+previous=
+if [[ -d $dest ]]; then
+  previous=$(stat -c '%d:%i:%z' "$dest")
+  check_output "$dest"
 fi
 w=$(mktemp -d); trap 'rm -rf "$w"' EXIT
 # Keep both moves on the destination filesystem. Never clean up the only good copy.
@@ -34,7 +39,7 @@ stage=$(mktemp -d "$parent/.birror.XXXXXXXX")
 out=$stage/new
 cleanup() {
   rm -rf "$w"
-  if [[ -d $stage/old && -d $out ]]; then
+  if [[ ( -e $stage/old || -L $stage/old ) && -d $out ]]; then
     if ! mv -T "$stage/old" "$dest"; then
       echo "Could not restore $dest. Previous build saved in $stage/old" >&2
       return 1
@@ -86,5 +91,7 @@ if [[ $previous ]]; then
     exit 1
   fi
   mv -T "$dest" "$stage/old"
+  # Check what actually moved in case a marker changed after stat.
+  check_output "$stage/old"
 fi
 mv -T "$out" "$dest"
