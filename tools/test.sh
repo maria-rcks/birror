@@ -10,8 +10,15 @@ trap 'rm -rf "$w"' EXIT
 ./run.sh --plain --stay 18 > "$w/2" 2>&1 & b=$!
 ./idle.sh > "$w/3" 2>&1 & c=$!
 bad=0
-wait $a || bad=1; echo "== birror-test --test"; cat "$w/1"
-wait $b || bad=1; echo "== birror-test --plain"; cat "$w/2"
-wait $c || bad=1; echo "== birror.app while it waits"; cat "$w/3"
-[ $bad = 0 ] && echo "ALL GOOD" || echo "SOMETHING FAILED"
-exit $bad
+wait "$a" || bad=1
+echo "== birror-test --test" || bad=1
+cat "$w/1" || bad=1
+wait "$b" || bad=1
+echo "== birror-test --plain" || bad=1
+cat "$w/2" || bad=1
+wait "$c" || bad=1
+echo "== birror.app while it waits" || bad=1
+cat "$w/3" || bad=1
+if [ "$bad" = 0 ] && echo "ALL GOOD"; then exit 0; fi
+echo "SOMETHING FAILED"
+exit 1
