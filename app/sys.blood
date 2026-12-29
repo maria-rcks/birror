@@ -90,6 +90,7 @@ pub shareable extern service Mac {
     fn new_queue(label: std.ffi.CStr, kind: Obj) -> Obj = "dispatch_queue_create"
     fn later(queue: Obj, data: u64, job: std.ffi.CFn<fn(u64) -> ()>) = "dispatch_async_f"
     fn now_wait(queue: Obj, data: u64, job: std.ffi.CFn<fn(u64) -> ()>) = "dispatch_sync_f"
+    @c_symbol("birror_observe_stop") fn at_observe_stop() -> std.ffi.CFn<fn(u64) -> ()>
 
     // shortcuts
     fn app_target() -> Obj = "GetApplicationEventTarget"

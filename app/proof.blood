@@ -208,6 +208,14 @@ priv fn quiet_proof(into: u64) -> u64 needs { std.sys.Stdio, Mac, std.Unsafe } {
 /// Milliseconds between two moments.
 priv fn between(a: u64, b: u64) -> str { if b < a { "?" } else { tenths(b - a, 1_000_000) } }
 
+/// Read the session on its serial queue. Running another camera job could stop it for us.
+@c_fn("birror_observe_stop")
+pub fn observe_stop(off: u64) {
+    provide { std.Unsafe, Mac } {
+        std.ffi.MutPtr.from_raw<u64>(off).write(flag(!Mac.running(thing(SESSION))))
+    }
+}
+
 /// Click, picture, and what showing costs.
 priv fn show_proof(into: u64) -> u64 needs { std.sys.Stdio, Mac, std.Unsafe } {
     // As in the app, half a second after the start.
@@ -249,10 +257,20 @@ priv fn show_proof(into: u64) -> u64 needs { std.sys.Stdio, Mac, std.Unsafe } {
                 std.sys.Stdio.eprintln("      showing: ${tenths((b.cpu - a.cpu) * 100, b.at - a.at)} % of one core, ${tenths(b.memory, MEGABYTE)} MB")
             } else { failed += say(false, "could not measure resource use while showing the mirror") }
         }
+        // Reuse the sample buffer until the synchronous observation returns.
+        std.ffi.MutPtr.from_raw<u64>(into).write(0)
+        let escape = std.perf.now_ns()
         Mac.cancel(thing(PANEL), .None)
-        let gone = std.perf.now_ns()
-        Mac.now_wait(thing(QUEUE), 0, Mac.at_camera_job())
-        failed += say(!is(OPEN) && !Mac.running(thing(SESSION)), "Escape: gone, and the camera off after ${since(gone)} ms")
+        Mac.now_wait(thing(QUEUE), into, Mac.at_observe_stop())
+        if is(OPEN) || is(WANTED) || std.ffi.Ptr.from_raw<u64>(into).read() == 0 {
+            failed += say(false, "Escape: mirror or camera still active after ${since(escape)} ms")
+            close_mirror()
+            keep(WANTED, 0)
+            Mac.now_wait(thing(QUEUE), 0, Mac.at_camera_job())
+            failed += say(!Mac.running(thing(SESSION)), "camera off after cleanup")
+            return failed
+        }
+        failed += say(true, "Escape: gone, and the camera off after ${since(escape)} ms")
         failed += pass("closing", 0.3, into)
         if round == 3 { early = used(into) }
     }
