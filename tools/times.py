@@ -10,7 +10,7 @@ command = ['log', 'show', '--last', hours + 'h', '--style', 'ndjson', '--predica
 events = []
 # Only use the ISO parser for log timestamps with milliseconds or microseconds.
 # It would also accept other separators and normalize invalid offsets like +0160.
-log_time = re.compile(r'\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3}(?:\d{3})?[+-]\d\d[0-5]\d', re.ASCII)
+log_time = re.compile(r'\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3}(?:\d{3})?[+-]\d\d:?[0-5]\d', re.ASCII)
 # Read one record at a time, but don't report a partial log if the command fails.
 with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as log:
     try:
@@ -21,8 +21,9 @@ with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL
                 path, message = e['processImagePath'], e['eventMessage']
                 stamp = e['timestamp']
                 if log_time.fullmatch(stamp):
-                    # Python before 3.11 requires a colon in the offset.
-                    when = datetime.fromisoformat(stamp[:-2] + ':' + stamp[-2:])
+                    if sys.version_info < (3, 11) and stamp[-3] != ':':
+                        stamp = stamp[:-2] + ':' + stamp[-2:]
+                    when = datetime.fromisoformat(stamp)
                 else:
                     when = datetime.strptime(stamp, '%Y-%m-%d %H:%M:%S.%f%z')
             except (KeyError, TypeError, ValueError):
