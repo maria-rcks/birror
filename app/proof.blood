@@ -34,7 +34,7 @@ priv fn used(into: u64) -> Option<Use> needs { Mac, std.Unsafe } {
 priv fn pump(seconds: f64, picture: bool) needs { Mac, std.Unsafe } {
     let app = Mac.app(Mac.app_class())
     let pool = Mac.pool_push()
-    let end = std.perf.now_ns() + (seconds * 1.0e9).to_u64()
+    let end = std.u64.saturating_add(std.perf.now_ns(), (seconds * 1.0e9).to_u64())
     loop {
         let now = std.perf.now_ns()
         if now >= end { break }
@@ -444,6 +444,12 @@ pub fn prove_permission() -> u8 needs { std.sys.Stdio, Mac, std.Unsafe } {
 /// until `stay` seconds have passed: tests that run at the same time would notice it leaving.
 pub fn prove(show: bool, picture: bool, stay: u64) -> u8 needs { std.sys.Stdio, Mac, std.Unsafe } {
     let begun = std.perf.now_ns()
+    if stay > (std.u64.MAX - begun) / 1_000_000_000 {
+        std.sys.Stdio.eprintln("FAIL  --stay deadline exceeds the clock range")
+        std.sys.Stdio.eprintln("RESULT: 1 failed")
+        return 1
+    }
+    let end = begun + stay * 1_000_000_000
     let into = Mac.calloc(1, 512)
     if into == 0 {
         std.sys.Stdio.eprintln("FAIL  could not allocate the resource usage buffer")
@@ -469,8 +475,8 @@ pub fn prove(show: bool, picture: bool, stay: u64) -> u8 needs { std.sys.Stdio, 
     failed += say(answers(me(), c"click:") && answers(me(), c"act:") && answers(me(), c"windowDidMove:"), "the app's class registered")
     failed += rest(into, 3.0, FRESH)
     if picture { failed += if show { show_proof(into) } else { quiet_proof(into) } }
+    let now = std.perf.now_ns()
+    if now < end { pump((end - now).to_f64() / 1.0e9, false) }
     std.sys.Stdio.eprintln("RESULT: ${if failed == 0 { "all good" } else { "$failed failed" }}")
-    let end = begun + stay * 1_000_000_000
-    if std.perf.now_ns() < end { pump((end - std.perf.now_ns()).to_f64() / 1.0e9, false) }
     if failed == 0 { 0 } else { 1 }
 }

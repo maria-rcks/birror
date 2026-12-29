@@ -31,7 +31,20 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env } {
             if mode == "--rest" { return birror.prove_rest(seconds) }
             return birror.prove_formats(if seconds.len() > 0 { seconds[0] } else { 0 })
         }
-        let stay = if args.len() > 2 && args[1] == "--stay" { std.num.parse_u64(args[2]) ?? 0 } else { 0 }
+        let stay: u64 = 0
+        if args.len() > 1 || mode == "--stay" {
+            if (mode != "--test" && mode != "--plain") || args.len() != 3 || args[1] != "--stay" {
+                std.sys.Stdio.eprintln("FAIL  expected --test or --plain followed by --stay SECONDS")
+                std.sys.Stdio.eprintln("RESULT: 1 failed")
+                return 1
+            }
+            stay = std.num.parse_u64(args[2]) ?? std.u64.MAX
+            if stay > std.u64.MAX / 1_000_000_000 {
+                std.sys.Stdio.eprintln("FAIL  --stay expects whole, nonnegative seconds within the clock range")
+                std.sys.Stdio.eprintln("RESULT: 1 failed")
+                return 1
+            }
+        }
         birror.prove(mode == "--show", mode != "--plain", stay)
     } }
 }
