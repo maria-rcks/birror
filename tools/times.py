@@ -25,8 +25,8 @@ for line in subprocess.run(command, capture_output=True, check=True).stdout.spli
         if not pid.isascii() or not pid.isdecimal(): continue
     boot = e.get('bootUUID')
     if boot is not None and not isinstance(boot, str): continue
-    # Older records without a PID can still distinguish copies by executable path.
-    stream = (boot.lower() if boot else None, pid, path if pid is None else None)
+    # Different copies can reuse a PID within one boot, or lack a PID entirely.
+    stream = (boot.lower() if boot else None, pid, path)
     events.append((when, stream, message.removeprefix('birror: ')))
 
 def ms(a, b): return f'{(b - a).total_seconds() * 1000:6.0f} ms' if a and b else '        -'
