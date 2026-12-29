@@ -83,35 +83,42 @@ priv fn steady(third: Option<Use>, tenth: Option<Use>) -> u64 needs { std.sys.St
 
 priv fn answers(o: Obj, name: std.ffi.CStr) -> bool needs { Mac } { Mac.responds(o, Mac.sel(name)) }
 
-/// What macOS says about all cameras: how many answered, and how many of them run now, for whichever app.
-/// Their light is on exactly then.
-@derive(Copy)
-priv struct Lights { asked: u64, on: u64 }
+/// Which cameras macOS sees and which are running, for whichever app.
+priv struct Lights { devices: Set<u32>, on: Set<u32> }
 
-priv fn lights() -> Lights needs { Mac, std.Unsafe } {
+priv fn lights() -> Option<Lights> needs { Mac, std.Unsafe } {
     let global: u32 = 0x676c_6f62
     let used: u32 = 0
-    let ids = Mac.calloc(64, 4)
+    // Leave one extra slot so a truncated list cannot look like 64 devices.
+    let ids = Mac.calloc(65, 4)
+    if ids == 0 { return .None }
     defer Mac.free(ids)
     // 'dev#', the list of all devices, then 'gone' for each: is it running somewhere?
-    if Mac.cmio(1, [0x6465_7623, global, 0], 0, 0, 256, mut used, ids) != 0 { return Lights { asked: 0, on: 0 } }
-    let all = Lights { asked: 0, on: 0 }
+    if Mac.cmio(1, [0x6465_7623, global, 0], 0, 0, 260, mut used, ids) != 0 { return .None }
+    if used == 0 || used > 256 || used % 4 != 0 { return .None }
+    let devices: Set<u32> = []
+    let on: Set<u32> = []
     let answer = Mac.calloc(1, 8)
+    if answer == 0 { return .None }
     defer Mac.free(answer)
     for i in 0..used.to_u64() / 4 {
         let got: u32 = 0
-        std.ffi.MutPtr.from_raw<u32>(answer).write(0)
         let device = std.ffi.Ptr.from_raw<u32>(ids).read_at(i)
-        if Mac.cmio(device, [0x676f_6e65, global, 0], 0, 0, 4, mut got, answer) != 0 { continue }
-        all.asked += 1
-        if std.ffi.Ptr.from_raw<u32>(answer).read() != 0 { all.on += 1 }
+        if device == 0 || !devices.insert(device) { return .None }
+        if Mac.cmio(device, [0x676f_6e65, global, 0], 0, 0, 4, mut got, answer) != 0 || got != 4 { return .None }
+        if std.ffi.Ptr.from_raw<u32>(answer).read() != 0 { let _ = on.insert(device) }
     }
-    all
+    .Some(Lights { devices: devices, on: on })
 }
 
-/// No more cameras run than before. Without an answer from macOS that isn't proven, and fails.
-priv fn still_dark(before: Lights, after: Lights, what: str) -> u64 needs { std.sys.Stdio } {
-    say(after.asked > 0 && after.on <= before.on, "$what: ${after.on} of ${after.asked} cameras run, ${before.on} before")
+/// Equal counts can hide one camera starting as another stops.
+priv fn still_dark(before: Option<Lights>, after: Option<Lights>, what: str) -> u64 needs { std.sys.Stdio } {
+    let .Some(a) = before else { return say(false, "$what: incomplete camera status before") }
+    let .Some(b) = after else { return say(false, "$what: incomplete camera status after") }
+    if a.devices.len() != b.devices.len() || !a.devices.is_subset(b.devices) {
+        return say(false, "$what: camera list changed")
+    }
+    say(b.on.is_subset(a.on), "$what: ${b.on.len()} of ${b.devices.len()} cameras run, ${a.on.len()} before")
 }
 
 /// What birror gets ready after the start, how long it takes, and that no light goes on.
@@ -206,7 +213,8 @@ priv fn show_proof(into: u64) -> u64 needs { std.sys.Stdio, Mac, std.Unsafe } {
     let failed = pass("getting ready", 1.0, into)
     failed += say(!Mac.running(thing(SESSION)), "ready, camera off")
     let before = lights()
-    failed += say(before.asked > 0, "${before.on} of ${before.asked} cameras run")
+    let .Some(base) = before else { return failed + say(false, "incomplete camera status before showing the mirror") }
+    failed += say(base.devices.len() > 0, "${base.on.len()} of ${base.devices.len()} cameras run")
     let early: Option<Use> = .None
     for round in 1u64..=10 {
         let click = std.perf.now_ns()
@@ -214,7 +222,13 @@ priv fn show_proof(into: u64) -> u64 needs { std.sys.Stdio, Mac, std.Unsafe } {
         let window = std.perf.now_ns()
         pump(5.0, true)
         let on = lights()
-        failed += say(on.on > before.on, "macOS says so too: ${on.on} of ${on.asked} cameras run")
+        if on is .Some(now) {
+            if base.devices.len() != now.devices.len() || !base.devices.is_subset(now.devices) {
+                failed += say(false, "camera list changed while showing the mirror")
+            } else {
+                failed += say(now.on.len() > base.on.len(), "macOS says so too: ${now.on.len()} of ${now.devices.len()} cameras run")
+            }
+        } else { failed += say(false, "incomplete camera status while showing the mirror") }
         pump(0.4, false)
         let picture = word(PICTURE_AT)
         failed += say(is(OPEN) && word(RUNS_AT) > click, "click $round: window ${between(click, window)} ms, camera told to start ${between(click, word(START_AT))}, runs ${between(click, word(RUNS_AT))}, first picture ${between(click, picture)}")
