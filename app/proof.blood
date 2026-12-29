@@ -373,7 +373,12 @@ pub fn prove_formats(seconds: u64) -> u8 needs { std.sys.Stdio, Mac, std.Unsafe 
         if Mac.can_preset(session, high) { ok = start_as("high preset", .Some(high), .None, seconds) }
         else { std.sys.Stdio.eprintln("      high preset unavailable, skipping") }
     }
-    let all = Mac.formats(thing(DEVICE))
+    if !ok { std.sys.Stdio.eprintln("RESULT: 1 failed"); return 1 }
+    let .Some(all) = Mac.formats(thing(DEVICE)) else {
+        let _ = say(false, "camera formats unavailable")
+        std.sys.Stdio.eprintln("RESULT: 1 failed")
+        return 1
+    }
     let seen: Vec<u64> = []
     for i in 0..Mac.count(all) {
         if !ok { break }
@@ -394,6 +399,10 @@ pub fn prove_formats(seconds: u64) -> u8 needs { std.sys.Stdio, Mac, std.Unsafe 
         if seen.contains(size) || seen.len() >= 6 { continue }
         seen.push(size)
         ok = start_as("$w x $h", .None, .Some(f), seconds)
+    }
+    if ok && seen.len() == 0 {
+        let _ = say(false, "camera offered no formats")
+        ok = false
     }
     // Again at the end, to see how much two equal starts differ.
     if ok && compare { ok = start_as("720p preset", .Some(small), .None, seconds) }
