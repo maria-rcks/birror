@@ -8,8 +8,26 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env } {
         if mode == "--permission" { return birror.prove_permission() }
         if mode == "--clicks" { return birror.prove_clicks() }
         if mode == "--rest" || mode == "--formats" {
+            if (mode == "--rest" && args.len() < 2) || (mode == "--formats" && args.len() > 2) {
+                std.sys.Stdio.eprintln("FAIL  expected --rest SECONDS [SECONDS ...] or --formats [SECONDS]")
+                std.sys.Stdio.eprintln("RESULT: 1 failed")
+                return 1
+            }
+            // The waits share a nanosecond clock. Formats repeats the same wait for up to
+            // six sizes, two 720p starts and one high preset start.
+            let remaining = (std.u64.MAX - std.perf.now_ns()) / 1_000_000_000
+            if mode == "--formats" { remaining = remaining / 9 }
             let seconds: Vec<u64> = []
-            for i in 1..args.len() { seconds.push(std.num.parse_u64(args[i]) ?? 0) }
+            for i in 1..args.len() {
+                let duration = std.num.parse_u64(args[i]) ?? std.u64.MAX
+                if duration > remaining {
+                    std.sys.Stdio.eprintln("FAIL  $mode argument $i: expected whole, nonnegative seconds within the clock range")
+                    std.sys.Stdio.eprintln("RESULT: 1 failed")
+                    return 1
+                }
+                remaining -= duration
+                seconds.push(duration)
+            }
             if mode == "--rest" { return birror.prove_rest(seconds) }
             return birror.prove_formats(if seconds.len() > 0 { seconds[0] } else { 0 })
         }
