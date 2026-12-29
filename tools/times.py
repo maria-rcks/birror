@@ -2,12 +2,15 @@
 
 One line for each opening: how long the camera had rested, and how long after the click the window was there,
 the camera ran and the first picture was shown."""
-import json, subprocess, sys
+import json, re, subprocess, sys
 from datetime import datetime
 
 hours = sys.argv[1] if len(sys.argv) > 1 else '24'
 command = ['log', 'show', '--last', hours + 'h', '--style', 'ndjson', '--predicate', 'eventMessage BEGINSWITH "birror: "']
 events = []
+# Only use the ISO parser for log timestamps with milliseconds or microseconds.
+# It would also accept other separators and normalize invalid offsets like +0160.
+log_time = re.compile(r'\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3}(?:\d{3})?[+-]\d\d[0-5]\d', re.ASCII)
 # Read one record at a time, but don't report a partial log if the command fails.
 with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as log:
     try:
@@ -16,7 +19,12 @@ with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL
                 e = json.loads(line.decode('utf-8'))
                 if not isinstance(e, dict): continue
                 path, message = e['processImagePath'], e['eventMessage']
-                when = datetime.strptime(e['timestamp'], '%Y-%m-%d %H:%M:%S.%f%z')
+                stamp = e['timestamp']
+                if log_time.fullmatch(stamp):
+                    # Python before 3.11 requires a colon in the offset.
+                    when = datetime.fromisoformat(stamp[:-2] + ':' + stamp[-2:])
+                else:
+                    when = datetime.strptime(stamp, '%Y-%m-%d %H:%M:%S.%f%z')
             except (KeyError, TypeError, ValueError):
                 continue
             # Tests write the same lines, but don't show what a click costs.
