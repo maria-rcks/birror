@@ -309,6 +309,7 @@ pub shareable extern service Mac {
     @objc("lockForConfiguration:") fn lock_device(d: Obj, error: u64) -> bool // -AVCaptureDevice
     @objc("unlockForConfiguration") fn unlock_device(d: Obj) // -AVCaptureDevice
     @objc("setActiveFormat:") fn set_format(d: Obj, f: Obj) // -AVCaptureDevice
+    @objc("activeFormat") fn active_format(d: Obj) -> Obj // -AVCaptureDevice
     fn pid() -> i32 = "getpid"
     fn usage(pid: i32, version: i32, into: u64) -> i32 = "proc_pid_rusage"
     fn calloc(count: u64, size: u64) -> u64 = "calloc"

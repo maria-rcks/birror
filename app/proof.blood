@@ -260,25 +260,44 @@ priv fn show_proof(into: u64) -> u64 needs { std.sys.Stdio, Mac, std.Unsafe } {
 }
 
 /// Lets the camera rest, starts it as `what`, and says how long that took.
-priv fn start_as(what: str, format: Option<Obj>, seconds: u64) needs { std.sys.Stdio, Mac, std.Unsafe } {
+priv fn start_as(what: str, format: Option<Obj>, seconds: u64) -> bool needs { std.sys.Stdio, Mac, std.Unsafe } {
     let session = thing(SESSION)
     let device = thing(DEVICE)
     Mac.hide(thing(PANEL), .None)
     pump(seconds.to_f64(), false)
+    if Mac.running(session) {
+        Mac.stop(session)
+        let _ = say(false, "$what: camera already running before start")
+        return false
+    }
     // The camera never runs without a visible picture, here neither.
     Mac.show_anyway(thing(PANEL))
     let a = std.perf.now_ns()
     // A session picks a format of its own when it starts, unless the camera is locked until then.
-    let locked = if format is .Some(f) {
-        let got = Mac.lock_device(device, 0)
-        if got { Mac.set_format(device, f) }
-        got
-    } else { false }
+    if format is .Some(f) {
+        if !Mac.lock_device(device, 0) {
+            let _ = say(false, "$what: could not lock the camera")
+            return false
+        }
+        Mac.set_format(device, f)
+    }
     Mac.start(session)
-    if locked { Mac.unlock_device(device) }
-    std.sys.Stdio.eprintln("      $what, after $seconds s of rest: the camera runs after ${between(a, std.perf.now_ns())} ms")
-    pump(0.7, false)
+    if format is .Some(_) { Mac.unlock_device(device) }
+    let started = std.perf.now_ns()
+    let running = Mac.running(session)
+    let selected = if format is .Some(f) { Mac.same(Mac.active_format(device), f) } else { true }
+    if !running { let _ = say(false, "$what: camera did not start") }
+    else if !selected { let _ = say(false, "$what: camera used a different format") }
+    else { pump(0.7, false) }
     Mac.stop(session)
+    if Mac.running(session) {
+        let _ = say(false, "$what: camera did not stop")
+        Mac.stop(session)
+        return false
+    }
+    if !running || !selected { return false }
+    std.sys.Stdio.eprintln("      $what, after $seconds s of rest: the camera runs after ${between(a, started)} ms")
+    true
 }
 
 /// Mirror and camera ready, for the two measurements below. False if there is no permission or no camera.
@@ -291,26 +310,32 @@ priv fn ready_to_start() -> bool needs { std.sys.Stdio, Mac, std.Unsafe } {
 
 /// How long a start takes after each of these rests. The first one only makes sure that the camera was awake.
 pub fn prove_rest(rests: Vec<u64>) -> u8 needs { std.sys.Stdio, Mac, std.Unsafe } {
-    if !ready_to_start() { return 1 }
-    start_as("to wake it", .None, 0)
-    for seconds in rests { start_as("720p preset", .None, seconds) }
-    Mac.hide(thing(PANEL), .None)
-    std.sys.Stdio.eprintln("RESULT: all good")
-    0
+    if !ready_to_start() { std.sys.Stdio.eprintln("RESULT: 1 failed"); return 1 }
+    defer Mac.hide(thing(PANEL), .None)
+    let ok = start_as("to wake it", .None, 0)
+    for seconds in rests {
+        if !ok { break }
+        ok = start_as("720p preset", .None, seconds)
+    }
+    std.sys.Stdio.eprintln("RESULT: ${if ok { "all good" } else { "1 failed" }}")
+    if ok { 0 } else { 1 }
 }
 
 /// Every size the camera offers, its highest frame rate, which video effects macOS would add, and how soon
 /// it runs after a rest.
 pub fn prove_formats(seconds: u64) -> u8 needs { std.sys.Stdio, Mac, std.Unsafe } {
-    if !ready_to_start() { return 1 }
+    if !ready_to_start() { std.sys.Stdio.eprintln("RESULT: 1 failed"); return 1 }
     let session = thing(SESSION)
-    start_as("to wake it", .None, 0)
-    start_as("720p preset", .None, seconds)
-    Mac.set_preset(session, constant(c"AVCaptureSessionPresetHigh"))
-    start_as("high preset", .None, seconds)
+    defer Mac.hide(thing(PANEL), .None)
+    let ok = start_as("to wake it", .None, 0) && start_as("720p preset", .None, seconds)
+    if ok {
+        Mac.set_preset(session, constant(c"AVCaptureSessionPresetHigh"))
+        ok = start_as("high preset", .None, seconds)
+    }
     let all = Mac.formats(thing(DEVICE))
     let seen: Vec<u64> = []
     for i in 0..Mac.count(all) {
+        if !ok { break }
         let f = Mac.at(all, i)
         let d = Mac.description_of(f)
         let size = Mac.dimensions(d)
@@ -327,15 +352,16 @@ pub fn prove_formats(seconds: u64) -> u8 needs { std.sys.Stdio, Mac, std.Unsafe 
         // Each size once, and no more than six.
         if seen.contains(size) || seen.len() >= 6 { continue }
         seen.push(size)
-        start_as("$w x $h", .Some(f), seconds)
+        ok = start_as("$w x $h", .Some(f), seconds)
     }
     // Again at the end, to see how much two equal starts differ.
-    Mac.set_preset(session, constant(c"AVCaptureSessionPreset1280x720"))
-    start_as("720p preset", .None, seconds)
-    Mac.hide(thing(PANEL), .None)
-    let failed = say(!Mac.running(session), "camera off")
-    std.sys.Stdio.eprintln("RESULT: ${if failed == 0 { "all good" } else { "$failed failed" }}")
-    failed.to_u8()
+    if ok {
+        Mac.set_preset(session, constant(c"AVCaptureSessionPreset1280x720"))
+        ok = start_as("720p preset", .None, seconds)
+    }
+    if ok { ok = say(!Mac.running(session), "camera off") == 0 }
+    std.sys.Stdio.eprintln("RESULT: ${if ok { "all good" } else { "1 failed" }}")
+    if ok { 0 } else { 1 }
 }
 
 /// Everything as in the app before the first click.
