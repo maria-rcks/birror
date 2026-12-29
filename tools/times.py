@@ -8,26 +8,34 @@ from datetime import datetime
 hours = sys.argv[1] if len(sys.argv) > 1 else '24'
 command = ['log', 'show', '--last', hours + 'h', '--style', 'ndjson', '--predicate', 'eventMessage BEGINSWITH "birror: "']
 events = []
-for line in subprocess.run(command, capture_output=True, check=True).stdout.split(b'\n'):
+# Read one record at a time, but don't report a partial log if the command fails.
+with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as log:
     try:
-        e = json.loads(line.decode('utf-8'))
-        if not isinstance(e, dict): continue
-        path, message = e['processImagePath'], e['eventMessage']
-        when = datetime.strptime(e['timestamp'], '%Y-%m-%d %H:%M:%S.%f%z')
-    except (KeyError, TypeError, ValueError):
-        continue
-    # Tests write the same lines, but don't show what a click costs.
-    if not isinstance(path, str) or not path.endswith('/birror') or not isinstance(message, str): continue
-    pid = e.get('processID')
-    if 'processID' in e:
-        if type(pid) not in (int, str): continue
-        pid = str(pid).lstrip('0')
-        if not pid.isascii() or not pid.isdecimal(): continue
-    boot = e.get('bootUUID')
-    if boot is not None and not isinstance(boot, str): continue
-    # Different copies can reuse a PID within one boot, or lack a PID entirely.
-    stream = (boot.lower() if boot else None, pid, path)
-    events.append((when, stream, message.removeprefix('birror: ')))
+        for line in log.stdout:
+            try:
+                e = json.loads(line.decode('utf-8'))
+                if not isinstance(e, dict): continue
+                path, message = e['processImagePath'], e['eventMessage']
+                when = datetime.strptime(e['timestamp'], '%Y-%m-%d %H:%M:%S.%f%z')
+            except (KeyError, TypeError, ValueError):
+                continue
+            # Tests write the same lines, but don't show what a click costs.
+            if not isinstance(path, str) or not path.endswith('/birror') or not isinstance(message, str): continue
+            pid = e.get('processID')
+            if 'processID' in e:
+                if type(pid) not in (int, str): continue
+                pid = str(pid).lstrip('0')
+                if not pid.isascii() or not pid.isdecimal(): continue
+            boot = e.get('bootUUID')
+            if boot is not None and not isinstance(boot, str): continue
+            # Different copies can reuse a PID within one boot, or lack a PID entirely.
+            stream = (boot.lower() if boot else None, pid, path)
+            events.append((when, stream, message.removeprefix('birror: ')))
+    except BaseException:
+        log.kill()
+        raise
+    if log.wait():
+        raise subprocess.CalledProcessError(log.returncode, command)
 
 def ms(a, b): return f'{(b - a).total_seconds() * 1000:6.0f} ms' if a and b else '        -'
 
@@ -41,7 +49,8 @@ def finish(opening):
         print(f"{start:%d %b %H:%M:%S}  rested {rest}  window {ms(c, opening.get('window shown'))}  camera runs {ms(c, opening.get('camera runs'))}  first picture {ms(c, opening.get('first picture'))}")
     opening.clear()
 
-for when, stream, what in sorted(events, key=lambda e: e[0]):
+events.sort(key=lambda e: e[0])
+for when, stream, what in events:
     opening = openings.setdefault(stream, {})
     if what == 'click': clicks[stream] = when
     elif what == 'click opens menu': clicks.pop(stream, None)
