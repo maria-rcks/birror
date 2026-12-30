@@ -10,7 +10,7 @@ command = ['log', 'show', '--last', hours + 'h', '--style', 'ndjson', '--predica
 events = []
 # Only use the ISO parser for log timestamps with milliseconds or microseconds.
 # It would also accept other separators and normalize invalid offsets like +0160.
-log_time = re.compile(r'\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3}(?:\d{3})?[+-]\d\d:?[0-5]\d', re.ASCII)
+log_time = re.compile(r'\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3}(?:\d{3})?(?:[+-]\d\d:?[0-5]\d|Z)', re.ASCII)
 # Read one record at a time, but don't report a partial log if the command fails.
 with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as log:
     try:
@@ -19,24 +19,27 @@ with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL
                 e = json.loads(line.decode('utf-8'))
                 if not isinstance(e, dict): continue
                 path, message = e['processImagePath'], e['eventMessage']
+                # Tests write the same lines, but don't show what a click costs.
+                if not isinstance(path, str) or not path.endswith('/birror') or not isinstance(message, str): continue
+                pid = e.get('processID')
+                if 'processID' in e:
+                    if type(pid) not in (int, str): continue
+                    pid = str(pid).lstrip('0')
+                    if not pid.isascii() or not pid.isdecimal(): continue
+                boot = e.get('bootUUID')
+                if boot is not None and not isinstance(boot, str): continue
                 stamp = e['timestamp']
                 if log_time.fullmatch(stamp):
-                    if sys.version_info < (3, 11) and stamp[-3] != ':':
-                        stamp = stamp[:-2] + ':' + stamp[-2:]
+                    if sys.version_info < (3, 11):
+                        if stamp.endswith('Z'):
+                            stamp = stamp[:-1] + '+00:00'
+                        elif stamp[-3] != ':':
+                            stamp = stamp[:-2] + ':' + stamp[-2:]
                     when = datetime.fromisoformat(stamp)
                 else:
                     when = datetime.strptime(stamp, '%Y-%m-%d %H:%M:%S.%f%z')
             except (KeyError, TypeError, ValueError):
                 continue
-            # Tests write the same lines, but don't show what a click costs.
-            if not isinstance(path, str) or not path.endswith('/birror') or not isinstance(message, str): continue
-            pid = e.get('processID')
-            if 'processID' in e:
-                if type(pid) not in (int, str): continue
-                pid = str(pid).lstrip('0')
-                if not pid.isascii() or not pid.isdecimal(): continue
-            boot = e.get('bootUUID')
-            if boot is not None and not isinstance(boot, str): continue
             # Different copies can reuse a PID within one boot, or lack a PID entirely.
             stream = (boot.lower() if boot else None, pid, path)
             events.append((when, stream, message.removeprefix('birror: ')))
