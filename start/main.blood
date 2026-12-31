@@ -1,0 +1,7 @@
+/// The app's program. Since Blood 0.0.28 only a package that no other one uses may open `std.Unsafe` in its `main`,
+/// and the test program uses `birror`.
+namespace birror_app
+
+pub fn main() {
+    provide { std.Unsafe, birror.Mac } { birror.start() }
+}

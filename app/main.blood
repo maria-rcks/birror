@@ -125,14 +125,12 @@ pub fn on_quitting(_me: Obj, _cmd: Obj, _note: Obj) {
     provide { std.Unsafe, Mac } { close_mirror() }
 }
 
-pub fn main() {
-    provide { std.Unsafe } { provide { Mac } {
-        let pool = Mac.pool_push()
-        build_delegate()
-        build_icon(!setting(c"copy"))
-        load_shortcut()
-        Mac.after(me(), Mac.sel(c"prepare:"), me(), 0.5)
-        Mac.pool_pop(pool)
-        Mac.run(Mac.app(Mac.app_class()))
-    } }
+pub fn start() needs { Mac, std.Unsafe } {
+    let pool = Mac.pool_push()
+    build_delegate()
+    build_icon(!setting(c"copy"))
+    load_shortcut()
+    Mac.after(me(), Mac.sel(c"prepare:"), me(), 0.5)
+    Mac.pool_pop(pool)
+    Mac.run(Mac.app(Mac.app_class()))
 }

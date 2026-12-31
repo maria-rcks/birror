@@ -119,9 +119,25 @@ one() {
   llvm-link --suppress-warnings "$w/$2"/*.ll -o "$w/$2.bc"
   opt -passes='forceattrs,internalize,default<Oz>,globaldce' -force-attribute=minsize -force-attribute=optsize \
     -internalize-public-api-list=main "$w/$2.bc" -o "$w/$2.small.bc"
-  clang -c $flags -Oz "$w/$2.small.bc" -o "$out/$2.o"
+  # A selector whose last use was optimised away still has its slot, and messages.py can't tell it from one that is
+  # reached by counting. Here it can be told: nothing but the list of what to keep names it.
+  llvm-dis "$w/$2.small.bc" -o "$w/$2.small.ll"
+  python3 - "$w/$2.small.ll" <<'END'
+import re, sys
+text = open(sys.argv[1]).read()
+kept = re.search(r'^@llvm\.compiler\.used = .*$', text, re.M)
+if kept:
+    names = re.findall(r'ptr (@"[^"]+"|@[\w.$]+)', kept[0])
+    dead = {n for n in names if n.startswith('@OBJC_SELECTOR_REFERENCES_') and len(re.findall(re.escape(n) + r'(?![\w.$])', text)) == 2}
+    left = [n for n in names if n not in dead]
+    line = f'@llvm.compiler.used = appending global [{len(left)} x ptr] [{", ".join("ptr " + n for n in left)}], section "llvm.metadata"'
+    text = text.replace(kept[0], line)
+    for n in dead: text = re.sub(rf'^{re.escape(n)} = .*\n', '', text, flags=re.M)
+    open(sys.argv[1], 'w').write(text)
+END
+  clang -c $flags -Oz "$w/$2.small.ll" -o "$out/$2.o"
 }
-one birror.main birror
+one birror_app.main birror
 one birror_test.main birror-test
 cp tools/link.sh tools/run.sh tools/idle.sh tools/test.sh tools/times.py tools/messages.m tools/Info.plist "$out/"
 if [ -f logo/birror.icns ]; then cp logo/birror.icns "$out/"; fi

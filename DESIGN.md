@@ -4,7 +4,7 @@ birror shows the camera and does nothing else, so its whole cost should be the c
 
 ## Parts
 
-- `app/` is the program. `sys.blood` declares every call to macOS once, `state.blood` holds what birror knows, `camera.blood`, `window.blood`, `menu.blood` and `shortcut.blood` do the work.
+- `app/` is the program, and `start/` the few lines that start it. `sys.blood` declares every call to macOS once, `state.blood` holds what birror knows, `camera.blood`, `window.blood`, `menu.blood` and `shortcut.blood` do the work.
 - `proof/` starts the same code as a second program, `birror-test.app`, which tests and measures. The app itself carries no tests.
 - `tools/` builds, links, signs and measures.
 
