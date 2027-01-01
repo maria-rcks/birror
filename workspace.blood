@@ -1,4 +1,4 @@
 Workspace {
     members: ["app", "start", "proof"]
-    toolchain: "0.0.28"
+    toolchain: "0.0.30"
 }

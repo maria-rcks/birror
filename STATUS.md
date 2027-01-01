@@ -15,9 +15,9 @@ On an Apple M2 with macOS 27.3, by `link.sh` and `test.sh`:
 
 ## Linux size check
 
-With Blood 0.0.28, the `objc` package pinned in `package.lock` and LLVM 18.1.3, `tools/build-mac.sh` estimates 144 KB on disk, within the 150 KB limit. The app object has 173,072 bytes and the linked executable 106,704. Two clean builds gave the same object. All 66 functions and classes are in use and all 424 selector references of the app and its test are reached by name.
+With Blood 0.0.30, the `objc` package pinned in `package.lock` and LLVM 18.1.3, `tools/build-mac.sh` estimates 144 KB on disk, within the 150 KB limit. The app object has 166,136 bytes and the linked executable 106,640. Two clean builds gave the same object. All 66 functions and classes are in use and all 352 selector references of the app and its test are reached by name.
 
-With Blood 0.0.22 and the same LLVM it was 140 KB, and the object 160,072 bytes. The difference is Blood's own runtime, mostly its profiler and how it sets up and flushes output. The app built with 0.0.28 hasn't been linked or tried on a Mac yet.
+With Blood 0.0.22 and the same LLVM it was 140 KB, and the object 160,072 bytes. The difference is Blood's own runtime, mostly its profiler and how it sets up and flushes output. The apps built with 0.0.28 and 0.0.30 haven't been linked or tried on a Mac yet.
 
 The Linux check links against stand-ins for Apple’s libraries. It rounds the executable, icon and property list up to 4 KB blocks and adds 4 KB of overhead. Only `link.sh` on a Mac measures the signed app.
 
